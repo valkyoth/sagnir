@@ -155,11 +155,23 @@ Run the security tool gate directly:
 scripts/security_tool_gate.sh
 ```
 
-Run the rootless Podman smoke path:
+Build and test the CLI in rootless Podman (requires Skopeo):
 
 ```bash
 scripts/podman_smoke.sh
 ```
+
+To preview the layout from an existing project directory using that image:
+
+```bash
+podman run --rm --pull=never --userns=keep-id --read-only --network=none \
+  --cap-drop=ALL --security-opt=no-new-privileges \
+  -v "$PWD:/work:ro" -w /work localhost/sagnir-cli:dev init --dry-run
+```
+
+For a new project, use a writable mount and `init` without `--dry-run`.
+On SELinux hosts, use a dedicated directory with an appropriate container
+label. The smoke test relabels only its disposable directory.
 
 Run the last release's implementation checks on a development checkout:
 

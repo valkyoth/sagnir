@@ -4,6 +4,10 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Check both registry image digests during the rootless release smoke.
+  Run the CLI without networking or extra capabilities, and verify a dry
+  run followed by two real initializations on a disposable mounted project.
+
 - Corrected yanked or RustSec-affected packages in the CI security tools'
   published lockfiles. Verify both resulting digests and audit the builds.
   See the [tool-only warning review](docs/supply-chain-security.md#ci-tool-builds).

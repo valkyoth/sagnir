@@ -14,8 +14,9 @@ versions and checksums against crates.io, and compatible updates in both
 lockfiles using Cargo's locked resolver. It checks installed and CI-pinned
 security tools, checks `cargo fuzz` and `cargo sbom` when installed, and
 verifies every checkout step against the latest release commit. Fetch or
-parsing errors stop the gate. Base image digests still need
-registry review under the [container image policy](container-image-policy.md).
+parsing errors stop the gate. The release smoke also needs rootless Podman,
+Skopeo and sha256sum to check both registry digests against the
+[container image policy](container-image-policy.md) and test initialization.
 
 Use Python 3.11+ with system or virtual-environment PyYAML, ripgrep, curl,
 and the versions of `cargo deny` and `cargo audit` pinned by

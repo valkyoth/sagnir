@@ -20,7 +20,8 @@ FROM docker.io/library/debian:stable-slim@sha256:09afc6087a444deec19abd798c3329e
 LABEL org.opencontainers.image.title="Sagnir"
 LABEL org.opencontainers.image.licenses="EUPL-1.2"
 
-RUN useradd --system --create-home --uid 10001 sagnir
+RUN groupadd --gid 10001 sagnir \
+    && useradd --uid 10001 --gid 10001 --create-home --no-log-init --shell /usr/sbin/nologin sagnir
 COPY --from=build /src/sagnir/target/release/saga /usr/local/bin/saga
 USER 10001:10001
 WORKDIR /home/sagnir

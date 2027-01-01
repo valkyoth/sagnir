@@ -90,17 +90,32 @@ def check_rust():
     installed = subprocess.check_output(["rustc", "--version"], text=True).split()[1]
     require(version == workspace["rust-version"] == channel == installed,
             f"workspace, toolchain and rustc must match stable {version}")
+    check_images(version)
+
+
+def check_images(version, verify_registry=False):
     images = []
+    expected = [f"docker.io/library/rust:{version}-bookworm", "docker.io/library/debian:stable-slim"]
     for path in ("Containerfile", "containers/Containerfile.cli"):
         lines = Path(path).read_text().splitlines()
         for arg in ("RUST_VERSION", "SAGNIR_RUST_VERSION"):
             require([line for line in lines if line.startswith(f"ARG {arg}=")] == [f"ARG {arg}={version}"],
                     f"{path} must pin {arg}={version}")
-        bases = [line for line in lines if line.startswith("FROM ")]
-        require(len(bases) == 2 and all(re.fullmatch(r"FROM [^ @]+@sha256:[a-f0-9]{64}( AS build)?", b)
-                                       for b in bases), f"{path} must pin both image digests")
-        images.append(bases)
+        bases = [line for line in lines if re.match(r"^\s*FROM\s", line, re.I)]
+        require(len(bases) == 2, f"{path} must pin both base images")
+        digests = []
+        for line, tag, suffix in zip(bases, expected, [" AS build", ""], strict=True):
+            match = re.fullmatch(rf"FROM {re.escape(tag)}@(sha256:[a-f0-9]{{64}}){suffix}", line)
+            require(match, f"{path} must pin {tag} by digest")
+            digests.append(match[1])
+        images.append(digests)
     require(images[0] == images[1], "container images disagree")
+    if verify_registry:
+        for tag, pinned in zip(expected, images[0], strict=True):
+            current = subprocess.check_output([
+                "skopeo", "inspect", "--no-tags", "--format", "{{.Digest}}", f"docker://{tag}",
+            ], text=True, timeout=90).strip()
+            require(current == pinned, f"review updated digest for {tag}: {current}")
 
 
 def update_command(manifest, packages):
@@ -176,13 +191,17 @@ if __name__ == "__main__":
         if sys.argv[1:] == ["--metadata"]:
             check_metadata()
             sys.exit(0)
+        if sys.argv[1:] == ["--images"]:
+            version = tomllib.loads(Path("rust-toolchain.toml").read_text())["toolchain"]["channel"]
+            check_images(version, verify_registry=True)
+            sys.exit(0)
         require(len(sys.argv) == 1, "unexpected arguments")
         check_rust()
         check_workspace(Path("Cargo.toml"))
         check_workspace(Path("fuzz/Cargo.toml"))
         check_tools()
         check_actions()
-    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError,
+    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.SubprocessError,
             yaml.YAMLError) as error:
         sys.exit(f"tooling freshness: {error}")
     print("tooling freshness: ok")

@@ -76,7 +76,7 @@ Status: baseline control map
 | Blast radius | Local causal traversal for taint and quarantine | Planned | `docs/IMPLEMENTATION_PLAN.md` |
 | Bundles | Bundle manifest and protocol metadata | Scaffolded | `sagnir-sync` |
 | Rootless container | Podman CLI image scaffold | Scaffolded | `Containerfile` |
-| Container digest pinning | Release images must pin base images by digest before publication | Planned | `docs/container-image-policy.md` |
+| Container digest pinning | Both builds pin the approved tags and digests. Rootless smoke checks current registry digests and tests repeated initialization offline on a mounted scratch project | Active | `scripts/podman_smoke.sh`, `docs/container-image-policy.md` |
 | CI security tools | Check upstream archive and reviewed lock digests before each locked installation. Audit the external tool locks after bootstrap. One bounded tool-only warning review is documented separately | Active | `scripts/install_security_tools.sh`, `scripts/audit_tool_lock.py`, [tool builds](supply-chain-security.md#ci-tool-builds) |
 | Workspace SBOM | Require an SPDX 2.3 package inventory matching the locked workspace before replacing the output. Not a signed artifact attestation | Active | `scripts/generate-sbom.sh`, `scripts/test_gates.py` |
 

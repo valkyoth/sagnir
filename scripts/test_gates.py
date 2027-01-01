@@ -17,6 +17,28 @@ SCRIPTS = Path(__file__).resolve().parent
 
 
 class ToolingTests(unittest.TestCase):
+    @patch.object(subprocess, "check_output")
+    def test_image_selection_and_registry_digest(self, inspect):
+        digest = "sha256:" + "a" * 64
+        image = f"""ARG RUST_VERSION=1.2.3
+ARG SAGNIR_RUST_VERSION=1.2.3
+FROM docker.io/library/rust:1.2.3-bookworm@{digest} AS build
+FROM docker.io/library/debian:stable-slim@{digest}
+"""
+        inspect.return_value = digest + "\n"
+        with patch.object(Path, "read_text", return_value=image):
+            gate.check_images("1.2.3", verify_registry=True)
+            self.assertEqual(inspect.call_count, 2)
+            inspect.return_value = "sha256:" + "b" * 64
+            with self.assertRaisesRegex(ValueError, "review updated digest"):
+                gate.check_images("1.2.3", verify_registry=True)
+        for wrong in [image.replace("rust:1.2.3", "rust:1.2.2"),
+                      image.replace("@" + digest, ""), image + "from unpinned\n",
+                      image.replace(digest, "sha256:" + "b" * 64)]:
+            with patch.object(Path, "read_text", side_effect=[image, wrong]), \
+                    self.assertRaises(ValueError):
+                gate.check_images("1.2.3")
+
     @patch.object(gate, "crate")
     @patch.object(subprocess, "check_output")
     def test_optional_tools_must_be_current_when_installed(self, output, crate):
