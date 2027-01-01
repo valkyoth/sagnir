@@ -59,6 +59,8 @@ impl ObligationSet {
     }
 }
 
+/// Diagnostic summary, not an authorization capability. Obligations are
+/// outstanding requirements, not a record of already discharged checks.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PolicyDecision {
     result: PolicyResult,
@@ -66,12 +68,17 @@ pub struct PolicyDecision {
 }
 
 impl PolicyDecision {
-    #[must_use]
-    pub const fn new(result: PolicyResult, obligations: ObligationSet) -> Self {
-        Self {
+    pub const fn new(
+        result: PolicyResult,
+        obligations: ObligationSet,
+    ) -> Result<Self, SagnirError> {
+        if matches!(result, PolicyResult::Allow) && !obligations.is_empty() {
+            return Err(SagnirError::InvalidValue);
+        }
+        Ok(Self {
             result,
             obligations,
-        }
+        })
     }
 
     #[must_use]
@@ -90,9 +97,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn policy_decision_exposes_aggregate_result() {
+    fn policy_decision_exposes_aggregate_result() -> Result<(), SagnirError> {
         let decision =
-            PolicyDecision::new(PolicyResult::RequireProof, ObligationSet::REQUIRE_REVIEW);
+            PolicyDecision::new(PolicyResult::RequireProof, ObligationSet::REQUIRE_REVIEW)?;
         assert_eq!(decision.result(), PolicyResult::RequireProof);
         assert!(decision.obligations().has(ObligationSet::REQUIRE_REVIEW));
         assert!(
@@ -100,6 +107,29 @@ mod tests {
                 .obligations()
                 .has(ObligationSet::REQUIRE_TEST_EVIDENCE)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn no_bit_pattern_can_bypass_pending_obligations() {
+        for raw in 0..=u16::MAX {
+            let parsed = ObligationSet::from_bits(raw);
+            assert_eq!(parsed.is_ok(), raw <= 3);
+            for result in [
+                PolicyResult::Allow,
+                PolicyResult::Deny,
+                PolicyResult::RequireProof,
+                PolicyResult::Quarantine,
+            ] {
+                let decision = parsed.and_then(|set| PolicyDecision::new(result, set));
+                if raw > 3 || (result == PolicyResult::Allow && raw != 0) {
+                    assert_eq!(decision, Err(SagnirError::InvalidValue));
+                } else {
+                    assert_eq!(decision.map(PolicyDecision::result), Ok(result));
+                    assert_eq!(decision.map(PolicyDecision::obligations), parsed);
+                }
+            }
+        }
     }
 
     #[test]

@@ -40,9 +40,17 @@ sync bundle, object pack, WAL frame, or policy file may be malicious.
 
 Verification happens before durable acceptance.
 
-Worktree source-state I/O must not accept raw path strings. Lexical paths pass
-through `WorktreePath`, and filesystem materialization must require a
-`VerifiedWorktreePath` carrying symlink-boundary proof.
+`WorktreePath` classifies text only. Worktree I/O must operate on retained
+root and target handles, check identity and containment at the point of use,
+and reject substitution. Neither a string nor a detached symlink-check
+token can confer access. A display path returned from initialization is not
+reusable store authority.
+
+Change titles are human text, not path or world names. Keep their exact bytes
+for attribution, treat them as untrusted display input and redact them,
+names and paths from debugging output. Diagnostics, including a proof report
+or a policy summary, cannot authorize a transition. See the
+[proof model](proof-model.md).
 
 Encrypted realms add another trust boundary: while locked, Sagnir storage is
 encrypted; while unlocked, plaintext may exist in the worktree and external

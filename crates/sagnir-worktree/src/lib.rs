@@ -9,26 +9,16 @@ pub enum PathClass {
     Invalid,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// A lexical candidate, not an opened file or proof of containment. Only
+/// an I/O backend holding the actual root and target can establish that.
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct WorktreePath<'a> {
     relative: &'a str,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct SymlinkBoundaryProof {
-    _private: (),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct VerifiedWorktreePath<'a> {
-    relative: WorktreePath<'a>,
-    _proof: SymlinkBoundaryProof,
-}
-
-impl SymlinkBoundaryProof {
-    #[cfg(test)]
-    const fn for_test() -> Self {
-        Self { _private: () }
+impl core::fmt::Debug for WorktreePath<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("WorktreePath([redacted])")
     }
 }
 
@@ -43,21 +33,6 @@ impl<'a> WorktreePath<'a> {
     #[must_use]
     pub const fn as_str(self) -> &'a str {
         self.relative
-    }
-}
-
-impl<'a> VerifiedWorktreePath<'a> {
-    #[must_use]
-    pub const fn from_resolved(relative: WorktreePath<'a>, proof: SymlinkBoundaryProof) -> Self {
-        Self {
-            relative,
-            _proof: proof,
-        }
-    }
-
-    #[must_use]
-    pub const fn as_str(self) -> &'a str {
-        self.relative.as_str()
     }
 }
 
@@ -202,12 +177,11 @@ mod tests {
     }
 
     #[test]
-    fn verified_worktree_path_requires_boundary_proof() {
-        let path = WorktreePath::new("src/lib.rs");
-        let verified = path.map(|path| {
-            VerifiedWorktreePath::from_resolved(path, SymlinkBoundaryProof::for_test())
-        });
-
-        assert_eq!(verified.map(VerifiedWorktreePath::as_str), Ok("src/lib.rs"));
+    fn candidate_paths_require_explicit_disclosure() -> Result<(), sagnir_core::SagnirError> {
+        extern crate std;
+        let path = WorktreePath::new("src/customer.rs")?;
+        assert_eq!(std::format!("{path:#?}"), "WorktreePath([redacted])");
+        assert_eq!(path.as_str(), "src/customer.rs");
+        Ok(())
     }
 }

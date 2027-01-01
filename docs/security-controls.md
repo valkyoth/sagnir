@@ -23,16 +23,17 @@ Status: baseline control map
 | Metadata persistence | Handle-relative, no-replace publication checks file identities. Initialization binds the visible lock, syncs the store then its parent, and checks the metadata pair again. Partial metadata and group/other-writable files are refused. | Active on Unix | `sagnir-store-fs`, `docs/local-store.md` |
 | Local store | WAL frame kinds and WAL CRC-32C metadata bound to frame kind, transaction ID, and payload for crash-corruption detection | Scaffolded | `sagnir-store` |
 | WAL authentication | WAL data must not gate security decisions, network sync, or trusted replay until keyed frame authentication or encrypted frame authentication is implemented | Planned | `sagnir-store`, `docs/local-store.md` |
-| Worktree safety | Control paths, traversal, separators, unsafe path bytes, and unverified symlink boundaries are rejected before source-state I/O | Scaffolded | `sagnir-worktree` |
-| Policy | Aggregate policy decision type | Scaffolded | `sagnir-policy` |
-| Proof | Verification report type | Scaffolded | `sagnir-proof` |
+| Worktree safety | Lexical validation only. No path or detached proof grants I/O; future access requires root-bound handles | Scaffolded | `sagnir-worktree` |
+| Intent text | Single-line UTF-8 titles bounded separately from names and paths, with control and bidi formatting rejection | Scaffolded | `sagnir-change`, `bounded_name_parse` |
+| Policy | Diagnostic decisions cannot allow outstanding obligations; exhaustive 16-bit rejection tests | Scaffolded | `sagnir-policy` |
+| Proof | Diagnostic reports cannot claim verification or policy allowance | Scaffolded | `sagnir-proof` |
 | Crypto agility | Signature algorithm and envelope metadata | Scaffolded | `sagnir-crypto` |
 | Algorithm admission | Unknown hash and signature algorithms fail closed at parse boundaries | Scaffolded | `sagnir-object`, `sagnir-crypto` |
 | Signature bounds | ML-DSA-44, ML-DSA-65 and ML-DSA-87 tags require exact lengths. Retired tags 1 through 3 fail closed | Scaffolded | `sagnir-crypto` |
 | Signature storage | `OwnedSignature` inline stack budget is documented and compile-time guarded | Scaffolded | `sagnir-crypto` |
 | Post-quantum authority | ML-DSA-65 and ML-KEM-768 first targets. No live verifier, key exchange, classical or hybrid fallback. Require separate suite, provider and realm admission | Planned | `docs/signature-policy.md`, `docs/VERSION_PLAN.md` |
 | Cryptographic side channels | Every production provider/backend declares bounded constant-time guarantees, platform and fallback scope, invalid-input response behavior, secret-copy/zeroization limits, timing-regression evidence, and excluded local or microarchitectural adversaries | Planned | `sagnir-crypto`, `docs/vault-encryption.md`, `docs/VERSION_PLAN.md` |
-| Redacted debug output | Signature envelopes, typed IDs, and object IDs redact sensitive bytes in `Debug` output | Scaffolded | `sagnir-core`, `sagnir-object`, `sagnir-crypto` |
+| Redacted debug output | Signature envelopes, typed IDs, object IDs, names, titles and worktree paths redact sensitive bytes in `Debug` output | Scaffolded | `sagnir-core`, `sagnir-object`, `sagnir-crypto`, `sagnir-change`, `sagnir-worktree` |
 | Native encrypted realms | Encrypted `.saga/` storage, lock/unlock, recipient wrapping, crypto epochs, and leak scanning | Planned | `docs/vault-encryption.md` |
 | Sealed-private identity | Immutable confidential semantic commitments are separated from rotatable private locators and ciphertext storage IDs; blind-store metadata must expose none of the semantic commitment or translation mapping | Planned | `sagnir-object`, `docs/vault-encryption.md`, `docs/VERSION_PLAN.md` |
 | Private duplicate identity | A uniquely represented composite-key authenticated index keys every semantic commitment and context-bound random-nonce encryption instance separately; duplicate-identity and instance-fanout rights are distinct, stable logical leaves exclude mutable placement, and roots are separately keyed and signed/checkpointed | Planned | `docs/vault-encryption.md`, `docs/VERSION_PLAN.md` |

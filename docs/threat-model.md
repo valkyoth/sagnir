@@ -48,6 +48,9 @@ exposure.
 - WAL corruption;
 - alias rollback;
 - path traversal during worktree materialization;
+- detached path checks reused for different files, contradictory policy
+  summaries, or diagnostic proof output mistaken for authority;
+- forged lines, direction overrides and leaked names or intent in diagnostics;
 - symlink traversal outside the worktree or into `.saga/` control data;
 - concurrent namespace replacement during privileged local-store operations;
 - replaced lock names, competing publications, ambiguous partial metadata and
@@ -243,8 +246,13 @@ exposure.
   compatibility contract adds explicit initialization state;
 - non-Unix stateful initialization fails closed until a native
   handle-relative backend has hosted security tests;
-- future filesystem APIs must use a verified worktree-path type so symlink
-  boundary checks are enforced before source-state I/O;
+- lexical worktree validation grants no I/O. Future resolvers must retain
+  actual root and target handles and recheck attachment on use;
+- reject outstanding obligations with policy allowance and prohibit success
+  reports before target-bound verification. No diagnostic is a capability;
+- bound single-line change titles, reject terminal and bidi formatting
+  controls, redact debug output and treat even valid Unicode as untrusted
+  text, not an identifier or evidence of identity;
 - bounded signature envelopes;
 - crypto-agile metadata;
 - exact parameter and size checks now; before live operation enforce the

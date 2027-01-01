@@ -2,9 +2,15 @@ use crate::SagnirError;
 
 pub const NAME_MAX_BYTES: usize = 128;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct BoundedName<'a> {
     value: &'a str,
+}
+
+impl core::fmt::Debug for BoundedName<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("BoundedName([redacted])")
+    }
 }
 
 impl<'a> BoundedName<'a> {
@@ -96,6 +102,15 @@ fn is_windows_reserved_numbered_device(stem: &str, prefix: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_require_explicit_disclosure() -> Result<(), SagnirError> {
+        extern crate std;
+        let name = BoundedName::new("draft/customer")?;
+        assert_eq!(std::format!("{name:#?}"), "BoundedName([redacted])");
+        assert_eq!(name.as_str(), "draft/customer");
+        Ok(())
+    }
 
     #[test]
     fn bounded_name_accepts_world_path() {

@@ -76,6 +76,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
+name = "sagnir-change"
+version = "0.10.1"
+dependencies = [
+ "sagnir-core",
+]
+
+[[package]]
 name = "sagnir-codec"
 version = "0.10.1"
 dependencies = [
@@ -94,6 +101,7 @@ name = "sagnir-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "sagnir-change",
  "sagnir-codec",
  "sagnir-core",
  "sagnir-object",

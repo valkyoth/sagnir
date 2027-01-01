@@ -8,42 +8,21 @@ use sagnir_policy::PolicyResult;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ProofStatus {
-    /// Reserved for the live verifier.
-    ///
-    /// Production code cannot construct this status through `ProofReport::new`.
-    /// Until the verifier is implemented, only tests can mint the token needed
-    /// by `ProofReport::verified`.
+    /// Reserved for a future target-bound verifier. A status is not proof.
     Verified,
     MissingEvidence,
     Invalid,
 }
 
-/// Opaque capability proving that the live verifier accepted a proof report.
-///
-/// This token has no production constructor in the current scaffold. It keeps
-/// call sites honest by preventing ordinary code from marking a report as
-/// verified before the verifier exists.
+/// A diagnostic, never an authorization capability. No live verifier exists.
+/// Callers cannot manufacture a verified report or attach a policy allowance
+/// to a failed check.
 ///
 /// ```compile_fail
-/// use sagnir_proof::{ProofReport, VerificationToken};
+/// use sagnir_proof::{ProofReport, ProofStatus};
 /// use sagnir_policy::PolicyResult;
-/// fn reuse(token: VerificationToken) {
-///     let _ = ProofReport::verified(token, PolicyResult::Deny);
-///     let _ = ProofReport::verified(token, PolicyResult::Allow);
-/// }
+/// let _ = ProofReport { status: ProofStatus::Verified, policy: PolicyResult::Allow };
 /// ```
-#[derive(Debug)]
-pub struct VerificationToken {
-    _private: (),
-}
-
-impl VerificationToken {
-    #[cfg(test)]
-    const fn for_test() -> Self {
-        Self { _private: () }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ProofReport {
     status: ProofStatus,
@@ -52,21 +31,12 @@ pub struct ProofReport {
 
 impl ProofReport {
     pub const fn new(status: ProofStatus, policy: PolicyResult) -> Result<Self, SagnirError> {
-        match status {
-            ProofStatus::Verified => Err(SagnirError::InvalidValue),
-            ProofStatus::MissingEvidence | ProofStatus::Invalid => Ok(Self { status, policy }),
-        }
-    }
-
-    /// Build a verified report after the live verifier has minted a token.
-    ///
-    /// In the current scaffold, this is reachable only from tests because
-    /// `VerificationToken` has no production constructor.
-    #[must_use]
-    pub const fn verified(_token: VerificationToken, policy: PolicyResult) -> Self {
-        Self {
-            status: ProofStatus::Verified,
-            policy,
+        match (status, policy) {
+            (
+                ProofStatus::MissingEvidence | ProofStatus::Invalid,
+                PolicyResult::Deny | PolicyResult::RequireProof | PolicyResult::Quarantine,
+            ) => Ok(Self { status, policy }),
+            _ => Err(SagnirError::InvalidValue),
         }
     }
 
@@ -95,14 +65,28 @@ mod tests {
     }
 
     #[test]
-    fn verified_report_requires_token() {
-        assert_eq!(
-            ProofReport::new(ProofStatus::Verified, PolicyResult::Allow),
-            Err(SagnirError::InvalidValue)
-        );
-
-        let report = ProofReport::verified(VerificationToken::for_test(), PolicyResult::Allow);
-        assert_eq!(report.status(), ProofStatus::Verified);
-        assert_eq!(report.policy(), PolicyResult::Allow);
+    fn diagnostics_never_assert_success_or_policy_allowance() {
+        for status in [
+            ProofStatus::MissingEvidence,
+            ProofStatus::Invalid,
+            ProofStatus::Verified,
+        ] {
+            for policy in [
+                PolicyResult::Allow,
+                PolicyResult::Deny,
+                PolicyResult::Quarantine,
+                PolicyResult::RequireProof,
+            ] {
+                let report = ProofReport::new(status, policy);
+                if status == ProofStatus::Verified || policy == PolicyResult::Allow {
+                    assert_eq!(report, Err(SagnirError::InvalidValue));
+                } else {
+                    assert_eq!(
+                        report.map(|r| (r.status(), r.policy())),
+                        Ok((status, policy))
+                    );
+                }
+            }
+        }
     }
 }

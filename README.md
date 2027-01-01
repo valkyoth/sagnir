@@ -89,8 +89,9 @@ Sagnir is licensed under the European Union Public Licence 1.2.
 | Local store layout | Active on Unix | `saga init` uses owner-checked, handle-relative storage on Unix. Other targets fail closed before creating `.saga` until a native backend is admitted; `saga init --dry-run` remains portable. |
 | Realm and verification config | Active | Bounded `no_std` parsers and canonical writers for `standard`, `solo`, `team`, and `regulated` profiles plus bounded-batch, lazy-cone, and full-world resource metadata. |
 | Local store metadata | Scaffolded | WAL frame kind scaffolds and CRC-32C crash-corruption checks bound to frame kind, transaction ID, and payload. |
-| Worktree path rules | Scaffolded | Control-path exclusion, non-control dotfile rejection, path traversal rejection, control-character rejection, separator policy, and symlink-boundary proof types for future filesystem I/O. |
-| Policy metadata | Scaffolded | Policy results, validated obligation bitmasks, and named obligation checks. |
+| Worktree path rules | Scaffolded | Lexical rejection of control paths, dotfiles, traversal, unsafe bytes and separators. This is not permission to read or write a file. |
+| Change titles | Scaffolded | Bounded, single-line UTF-8 text separate from path and world names. No save command yet. |
+| Policy and proof metadata | Scaffolded | Checked obligation summaries and diagnostic reports. No report can grant authority. |
 | Crypto envelope metadata | Scaffolded | Exact ML-DSA parameter and signature lengths, rejected legacy tags, `subtle`-backed equality, `sanitization`-backed owned signature clearing, and redacted debug output. |
 | Bundle metadata | Scaffolded | Bundle manifest counts are bounded before future parser allocation paths. |
 

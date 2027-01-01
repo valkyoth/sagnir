@@ -14,6 +14,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
+sagnir-change = { path = "../crates/sagnir-change", version = "0.10.1" }
 sagnir-codec = { path = "../crates/sagnir-codec", version = "0.10.1" }
 sagnir-core = { path = "../crates/sagnir-core", version = "0.10.1" }
 sagnir-object = { path = "../crates/sagnir-object", version = "0.10.1" }

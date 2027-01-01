@@ -4,6 +4,15 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Added single-line UTF-8 `ChangeTitle` (up to 256 bytes) and
+  `ChangeRef::with_title`, retaining the existing name-based constructor.
+  Redacted titles, names and lexical paths in debug output.
+- Breaking scaffold changes: `PolicyDecision::new` returns a `Result` and
+  rejects outstanding obligations with `Allow`. Diagnostic proof reports
+  cannot accept `Allow`. Removed `VerificationToken`, `ProofReport::verified`,
+  `SymlinkBoundaryProof` and `VerifiedWorktreePath`. There was no live
+  verifier or worktree resolver to produce these detached tokens.
+
 - Breaking pre-1.0 crypto scaffold change: tags 1 (Ed25519), 2 (unspecified
   ML-DSA) and 3 (hybrid) now return `UnknownAlgorithm`. Removed the hybrid
   parser. Tags 4, 5 and 6 require exact ML-DSA-44, ML-DSA-65 and ML-DSA-87
@@ -30,8 +39,7 @@ All notable Sagnir changes are recorded here.
   and `cargo-audit` 0.23.0. Restricted the build context and checkout credentials.
 - Added locked dependency checks for both workspaces, checksum and CI pin
   verification, bare-metal and macOS CI coverage, and regression tests for
-  release checks. Fixed silent scanner and documentation failures. Removed
-  `Copy` and `Clone` from the reserved verifier token.
+  release checks. Fixed silent scanner and documentation failures.
 
 ## 0.10.1
 
