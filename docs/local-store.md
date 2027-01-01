@@ -102,8 +102,11 @@ Initialization:
 - a newly created lock file records diagnostic PID metadata, but existing
   content is never rewritten and does not determine ownership; closing the
   process file handle releases the lock after normal exit or a crash;
-- stale `.saga/FORMAT.tmp` files are removed so interrupted init can be
-  retried;
+- stale format, realm and config staging files may be removed on retry.
+  Inspect all three before removing any. Keep the handles and recheck each
+  identity, owner, link count, type, write permissions and size limit before
+  unlinking. An unexpected entry stops the retry. Cleanup is not atomic across
+  files, and a reserved staging name is not a safe place to keep a backup;
 - running init again against a valid layout is allowed;
 - running init against a valid, empty v0.9.0 format-only layout creates
   metadata without changing the format marker. Unknown entries or data in a

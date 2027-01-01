@@ -37,7 +37,7 @@ impl SecureStore {
         Err(unsupported())
     }
 
-    pub(crate) fn remove_file_if_exists(&self, _: &str) -> io::Result<()> {
+    pub(crate) fn remove_stale_files(&self) -> io::Result<()> {
         Err(unsupported())
     }
 

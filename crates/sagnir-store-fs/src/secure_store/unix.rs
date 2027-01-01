@@ -6,7 +6,6 @@ use std::path::{Component, Path, PathBuf};
 use rustix::fd::{AsFd, OwnedFd};
 use rustix::fs::{
     AtFlags, CWD, Dev, FileType, Mode, OFlags, Stat, fchmod, fstat, fsync, mkdirat, openat, statat,
-    unlinkat,
 };
 use rustix::process::geteuid;
 
@@ -133,16 +132,6 @@ impl SecureStore {
         }
         self.verify_attached()?;
         Ok(Some(file))
-    }
-
-    pub(crate) fn remove_file_if_exists(&self, store_path: &str) -> io::Result<()> {
-        self.verify_attached()?;
-        let name = store_entry_name(store_path)?;
-        match unlinkat(&self.dir, name, AtFlags::empty()) {
-            Ok(()) | Err(rustix::io::Errno::NOENT) => {}
-            Err(error) => return Err(error.into()),
-        }
-        self.verify_attached()
     }
 
     pub(crate) fn commit_file(&self, temp: &fs::File, from: &str, to: &str) -> io::Result<()> {

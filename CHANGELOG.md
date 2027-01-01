@@ -4,6 +4,12 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Before retrying initialization, check every staging entry and retain
+  handles through cleanup. Refuse unexpected links, special files, unsafe
+  permissions, oversized files and detected substitutions.
+- Disable terminal colors in parsed Cargo listings and dependency trees so
+  CI cannot skip optional tool checks due to display formatting.
+
 - Check both registry image digests during the rootless release smoke.
   Run the CLI without networking or extra capabilities, and verify a dry
   run followed by two real initializations on a disposable mounted project.

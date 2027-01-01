@@ -43,9 +43,7 @@ fn create_store_layout(store: &mut SecureStore) -> io::Result<StoreInitStatus> {
     }
 
     store.with_required_directories(|| {
-        store.remove_file_if_exists(FORMAT_TEMP_FILE)?;
-        store.remove_file_if_exists(sagnir_store::REALM_TEMP_FILE)?;
-        store.remove_file_if_exists(sagnir_store::CONFIG_TEMP_FILE)?;
+        store.remove_stale_files()?;
 
         if !already_initialized {
             write_format_file(store)?;

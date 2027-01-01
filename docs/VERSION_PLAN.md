@@ -764,7 +764,9 @@ Deliverables:
 - Windows file-ID verification around metadata commits;
 - enforce the same create-only publication, held-lock identity, control-root
   refusal, metadata pairing, empty-layout upgrade and post-sync revalidation
-  rules as Unix. An inability to guarantee them returns `Unsupported`;
+  rules as Unix. Preflight every staging entry before cleanup and recheck
+  file identity, type, ownership, access, link count and size at removal.
+  An inability to guarantee these checks returns `Unsupported`;
 - owner and access-control admission policy;
 - parent-root and nested-directory durability publication using admitted
   Windows flush semantics and explicit residual limitations;
