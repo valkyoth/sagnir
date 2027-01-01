@@ -189,6 +189,7 @@ Current release discipline:
 
 ## Documentation
 
+- [Roadmap by user outcome](ROADMAP.md)
 - [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
 - [Version Plan](docs/VERSION_PLAN.md)
 - [Release Runbook](docs/release-runbook.md)

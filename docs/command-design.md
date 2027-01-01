@@ -4,7 +4,7 @@ Status: planning document
 
 The CLI command is `saga`.
 
-Core command set:
+Planned command set (see [current commands](#current-commands) below):
 
 ```text
 saga init
@@ -59,8 +59,11 @@ High-level commands are for daily local work:
 saga init
 saga status
 saga diff
+saga save --dry-run "message" -- src/session.rs
+saga save "message" -- src/session.rs
 saga save "message"
 saga log
+saga undo --dry-run
 saga undo
 saga why <path>
 ```
@@ -77,10 +80,27 @@ saga evidence
 saga review
 ```
 
-`saga save "message"` is planned as a secure workflow command. It may create or
-reuse local intent, build the source-state transition, seal an immutable
-revision, record the operation, evaluate local proof/policy, and update the
-current world only when the same transition is allowed by policy.
+`saga save "message"` composes intent, sealing and a durable operation in one
+local transaction. It advances the permitted draft, never promotes, contacts a
+service or turns a denied protected action into an unsigned save. The first
+local workflow targets v0.56.0. Undo follows at v0.58.0. Neither is live yet.
+
+- Use `--` to select exact paths, including new files. Without selection use
+  only the admitted tracked scope. Never silently include credentials or
+  unrelated untracked files. A new project with no selection explains why
+  nothing was saved.
+- Preview the same selection, base, exclusions, blockers and next action
+  without persisting intent or claiming approval. Saving rechecks the plan.
+  Keep earlier intent when the message or scope conflicts.
+- Treat intent as private, single-line UTF-8 text up to 256 bytes. Provide a
+  private input route because command arguments may be recorded. Never use
+  the message as a filename or command.
+- A successful write says which draft and revision changed and which
+  checks actually ran. Denials distinguish missing evidence, unavailable
+  providers, resource limits and invalid data. `--json` uses stable,
+  versioned fields, deterministic order and the same disclosure rules.
+- Preview an inverse before undo. Refuse conflicting edits, preserve all
+  immutable history, and never imply that undo recalls published copies.
 
 It must not be implemented as Git-style commit compatibility, and it must not
 bypass configured requirements. In a `standard` or `solo` realm it can be a
@@ -94,13 +114,20 @@ Planned profiles:
 - `team`: signatures, reviews, and protected worlds;
 - `regulated`: strict signatures, evidence, audit, and promotion policy.
 
-The early scaffold supports:
+## Current Commands
+
+The current CLI supports:
 
 ```bash
 saga help
 saga init --dry-run
+saga init
 saga version
 ```
+
+Stateful initialization works on supported Unix systems. Other targets
+refuse it before writing. Dry runs describe the layout, not a successful
+filesystem security check. See [local store](local-store.md).
 
 It also has stable command-line usage behavior:
 
@@ -111,6 +138,8 @@ It also has stable command-line usage behavior:
 - non-Unicode operating-system arguments are rejected with exit code `2`
   without panicking or echoing raw argument bytes;
 - help and version output are pinned by golden tests.
+
+## Later Commands
 
 Planned vault commands:
 

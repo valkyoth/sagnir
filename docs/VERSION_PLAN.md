@@ -97,9 +97,9 @@ Planned profile shape:
 - `regulated`: strict signatures, evidence, audit, and promotion policy for
   healthcare, sovereign, and other high-assurance environments.
 
-`saga save "message"` is planned as secure workflow sugar. It composes native
+`saga save "message"` is planned as a local workflow. It composes native
 Sagnir operations such as intent creation, source-state transition building,
-sealing, operation recording, local proof evaluation, and current-world update.
+sealing, operation recording, local proof evaluation and draft cursor update.
 It is not a Git commit clone and must fail when the active profile or world
 policy requires more evidence.
 
@@ -112,6 +112,37 @@ Policy has two separate roles:
 
 Local policy may be stricter than canonical policy. It cannot make an invalid
 realm transition valid.
+
+## What Users Can Actually Do
+
+The [roadmap](../ROADMAP.md) groups the versions below by user outcome. A
+format milestone does not enable every operation it can describe. Use the
+same production validators for previews and real commands; a preview is
+never authorization. Until an operation's prerequisites exist, expose only
+its read-only part or tests, not a bypass or an unprotected substitute.
+
+| First usable boundary | User-visible behavior |
+| --- | --- |
+| v0.34.0 | Check local integrity offline and see scope, incomplete work and a non-mutating recovery plan. |
+| v0.43.0 through v0.45.0 | Inspect status and diff against a known baseline, including exclusions and unavailable content. |
+| v0.48.0 through v0.51.0 | Open a local draft, preview a switch, then switch only after dirty-file protection and recovery. |
+| v0.53.0 through v0.58.0 | Record intent, seal and save permitted local drafts, inspect history and undo mistakes. |
+| v0.70.0 through v0.76.0 | Enroll and sign under current governance, create authenticated world transitions and promote proven state. |
+| v0.79.0 through v0.87.0 | Attach test and review evidence, see local provenance, then get snapshot-bound explanations. |
+
+Two boundaries apply even where a later section describes the full feature:
+
+- v0.25.0 enforces genesis governance and verifies signed statements. It
+  does **not** mint post-genesis signing or publication authority. Before
+  v0.70.0, exercise such operations only with isolated fixtures. The
+  v0.23.5 bootstrap and v0.64.0 threshold recovery capabilities remain
+  limited to their own ceremonies. Verification is not issuance.
+- Before v0.71.0 a local draft is an immutable, integrity-checked candidate
+  in a distinct local namespace, never an accepted world head. Updating
+  the local draft cursor does not move a signed frontier. Only permit it
+  under explicit applicable policy. Never automatically divert a denied
+  protected operation to a draft. Later adoption requires fresh admission
+  of the exact candidate, not reclassification of old unsigned history.
 
 ## Verification Scale Principles
 
@@ -1476,7 +1507,8 @@ Exit criteria:
   one admitted genesis object.
 - Conflicting genesis or governance roots are detected rather than merged by
   local preference.
-- Live governance enforcement remains unavailable until v0.25.0.
+- Governance verification waits for v0.25.0; post-genesis issuance waits
+  for v0.70.0.
 
 ### v0.19.0 - First-Contact Trust Bootstrap
 
@@ -1511,8 +1543,9 @@ Deliverables:
 - fingerprint substitution, invitation replay, duplicate or concurrent
   acceptance, revoked or superseded invitation, stale issuer, endpoint
   impersonation, same-name realm, TOFU mismatch, and downgrade tests;
-- explicit dependency that cryptographic invitation verification activates only
-  after providers and live governance are admitted at v0.25.0.
+- cryptographic invitation verification requires v0.25.0 governance and
+  admitted providers. Issuance and consumption require v0.70.0. An invitation
+  with an uncheckable validity bound never grants access.
 
 Verification:
 
@@ -2264,6 +2297,14 @@ Deliverables:
 - bind the genesis signing and independent recovery trust commitments to
   their exact post-quantum suites and intended roles. Verify the resulting
   genesis signature before commit. This does not grant live enrollment;
+- give pre-genesis projects a deliberate path forward. Plain `init` or a
+  layout upgrade cannot convert an unsigned realm ID into trusted history.
+  Show the old identity, proposed genesis fingerprint, scope and backup
+  requirements before explicit adoption into a newly staged store under
+  v0.11.0 migration rules. Preserve the old store on failure. Refuse missing
+  or contradictory prior-authority metadata rather than treating an existing
+  signed realm as new. Test an untouched v0.10.1 fixture, copied identity,
+  interrupted adoption and repeat invocation;
 - v0.23.5 implements only the bounded plaintext bootstrap-log profile and records
   its metadata-leakage class; direct encrypted bootstrap profile IDs and fields
   are reserved but have no production path until v0.101.2 completes their key-
@@ -2411,8 +2452,8 @@ Deliverables:
 - modeled/test-only transition uses one WAL transaction to copy-on-write publish
   archive pages, exception/fence pages, active-map removals, new archive
   manifest, and resulting composite `AuthorityStateRoot`; production cannot call
-  this transition until v0.52.0 activation, and partial publication/recovery in
-  fixtures keeps the old root;
+  this transition until v0.52.0 checks and v0.70.0 authority are available.
+  Partial publication/recovery in fixtures keeps the old root;
 - full rebuild streams active, fence, exception, and archive manifests under
   cumulative limits and independently recomputes every component/count/root plus
   exact interval coverage/disjointness;
@@ -2420,7 +2461,7 @@ Deliverables:
   archive availability, or caller assertion may decide authoritative replay
   acceptance;
 - live fence/root mutation and deletion/retirement of replaced active pages or
-  detailed archive bodies remain unavailable until v0.52.0 activates them using
+  detailed archive bodies require v0.70.0 admission and v0.52.0 checks using
   v0.27.0 signed checkpoints, v0.35.0 retention policy, and all-active-replica
   causal stability or governed replica retirement; this release creates no pre-
   governance or quorum-in-place-of-missing-replica mutation authority;
@@ -2456,7 +2497,7 @@ Exit criteria:
   can reduce historical availability but cannot weaken replay refusal.
 - Terminal compaction cannot discard ambiguity, equivocation, gaps, governed
   retention evidence, or commitments needed to verify reachable history.
-- Production mutation remains visibly inactive until v0.52.0; v0.23.6 success
+- Production mutation requires both v0.52.0 and v0.70.0; v0.23.6 success
   cannot be interpreted as live compaction availability.
 
 ### v0.24.0 - Key Lifecycle And Anti-Replay
@@ -2470,8 +2511,8 @@ Deliverables:
 - verification mechanics for lifecycle statements without making parsed
   transitions authoritative;
 - immutable genesis bootstrap key epoch;
-- explicit rule that no live rotation or revocation becomes authoritative until
-  v0.25.0 activates governance;
+- rotation and revocation require governance verification at v0.25.0
+  and post-genesis publication authority at v0.70.0;
 - revocation and compromise evidence;
 - per-key monotonic sequence admission;
 - stale-key and stale-epoch rejection;
@@ -2492,10 +2533,10 @@ Exit criteria:
 - The immutable genesis bootstrap epoch is the only authoritative key state
   before v0.25.0; no self-authorized live transition is admitted.
 
-### v0.25.0 - Live Governance Enforcement
+### v0.25.0 - Genesis Governance And Transition Verification
 
-Goal: activate signed realm governance only after signature providers, canonical
-transcripts, identity schemas, and key lifecycle rules exist.
+Goal: enforce the authenticated initial governance root and verify subsequent
+statements without creating a premature post-genesis signing path.
 
 Deliverables:
 
@@ -2504,15 +2545,18 @@ Deliverables:
   governance root, and initial key-lifecycle state as one genesis-bound
   operation;
 - no circular requirement for the initial governance root to authorize itself;
-- activate `saga actor init` enrollment only against the admitted governance
-  root. Verify the signed authorization, device proof of possession and
-  current post-quantum key epoch together. Earlier previews, self-signed
-  device metadata and an unverified invitation cannot enroll a principal;
-- signed membership and role transitions;
-- threshold administrative actions over independent principals;
-- signed ownership transfer and emergency recovery;
-- live invitation issuance, acceptance, consumption, expiry, revocation, and
-  supersession transitions using the v0.19.0 lifecycle schema;
+- verify `saga actor init` enrollment requests against the admitted governance
+  root. Check authorization, device proof of possession and current
+  post-quantum key epoch together. Reject previews, self-signed metadata and
+  unverified invitations as authority;
+- verify membership, role, ownership transfer, emergency recovery and threshold
+  administration statements over independent principals;
+- check invitation issuance, acceptance, consumption, expiry, revocation and
+  supersession transitions using v0.19.0. Model replay and concurrent use
+  before activation. Require v0.28.0 for time-dependent claims;
+- only the immutable genesis-bound initial state becomes live here. Exercise
+  later transitions on isolated signed fixtures. No invitation consumption,
+  enrollment, key rotation, new signature or update to a post-genesis root;
 - authenticated governance event chain and interim governance root;
 - transition result commits the exact previous and resulting governance roots;
 - no dependency on the later checkpoint schema for v0.25.0 validity;
@@ -2530,15 +2574,16 @@ Exit criteria:
 
 - No membership, role, policy authority, or key-registry mutation is accepted
   solely because it is well-formed.
-- An invitation can create authority only once, within its exact signed scope,
-  while its issuer and governance epoch remain admitted.
-- Every live governance mutation verifies against the admitted genesis and
-  current governance root.
+- The verifier rejects replay, wrong scope, revoked issuers and stale
+  governance epochs. Verification cannot itself consume an invitation.
+- Every candidate mutation verifies against the admitted genesis and
+  current governance root or fails closed without changing either.
 - The initial governance and key-lifecycle state is admitted directly from the
   authenticated genesis commitment; only subsequent transitions require the
   current governance authority.
-- Governance transitions are authenticated before checkpoints exist, but
-  checkpoint anchoring is deferred explicitly to v0.27.0.
+- Governance transitions are authenticated before checkpoints exist.
+  Checkpoint anchoring waits for v0.27.0 and post-genesis signing and
+  publication for v0.70.0.
 
 ### v0.26.0 - Canonical Signed Event Envelope
 
@@ -2695,6 +2740,10 @@ Deliverables:
 - no public constructors that skip stages;
 - diagnostic structural-validation results named separately from proofs;
 - target, realm, policy, crypto, and checkpoint binding;
+- implement these types at each **first write**, starting with the WAL,
+  even though v0.59.0 later audits the combined pipeline. Missing stages
+  have no successful constructor. A local candidate may be durable but
+  cannot be passed to an API expecting signed, policy-admitted state;
 - compile-fail tests for bypass and cross-stage reuse.
 
 Verification:
@@ -2993,6 +3042,9 @@ Deliverables:
 - temp-write then atomic publish;
 - duplicate object behavior;
 - canonical-decode, hash, and body-derived-reference checks before acceptance;
+- enforce v0.29.0 capabilities now. Persisting a canonical object is not
+  admission to a trusted root. Require exact existing bytes on deduplication
+  and isolate incomplete, conflicting or untrusted objects from reachability;
 - corrupt loose object tests.
 
 Verification:
@@ -3011,6 +3063,12 @@ budgets.
 Deliverables:
 
 - `saga fsck`;
+- `saga fsck --dry-run` and default inspection are read-only. Report the
+  exact roots, completed scope, skipped work, resource limits and distinction
+  between corruption and missing or unavailable evidence. Never claim a
+  full-world result if only a subset was checked. Until worlds exist, a
+  full-store scan reports the actual reachable local roots, not a fictitious
+  verified world;
 - `saga fsck --mode bounded-batch`;
 - `saga fsck --mode lazy-cone`;
 - `saga fsck --mode full-world`;
@@ -3019,6 +3077,11 @@ Deliverables:
 - format file check;
 - realm file check;
 - non-mutating realm/config repair plan output;
+- rehearse a backup by opening a separate copy read-only. Report what can
+  be checked locally, missing prerequisites and whether the copy matches
+  an independently supplied expected baseline. Never register the copy as
+  a writer, advance its replica sequence, recreate absent files or assume
+  it proves freshness. Later encrypted restores inherit redaction gates;
 - object graph check;
 - WAL replay check;
 - checkpoint and transaction-chain verification;
@@ -3096,6 +3159,12 @@ Deliverables:
 
 - local acceptance policy file;
 - profile defaults for `standard`, `solo`, `team`, and `regulated`;
+- an untrusted repository file cannot select a more permissive profile,
+  enable execution or network access, reveal private information, change
+  trusted roots or increase host budgets. Show effective policy and source,
+  including stricter local or canonical restrictions. Require explicit
+  local consent for relaxation within the signed ceiling. Never infer
+  `solo` from lack of a remote or a single developer;
 - ingest, quarantine, decrypt, retention, and materialization rules;
 - explicit comparison with canonical realm/world policy;
 - behavior for peers with stricter local policy;
@@ -3127,7 +3196,9 @@ Deliverables:
 - platform-native Windows path component representation;
 - explicit filesystem normalization and case-collision policy;
 - support for `.github`, `.cargo`, `.gitignore`, and other dotfiles;
-- exclusion of `.saga/` specifically rather than all dot-prefixed paths;
+- separate representation from selection. Exclude `.saga/` and platform
+  aliases unconditionally. Treat nested realms and foreign control data
+  such as Git directories and gitfiles as non-source boundaries by default;
 - display escaping that never changes canonical path identity;
 - fixtures for non-UTF-8, normalization collisions, reserved names, and case
   collisions.
@@ -3198,7 +3269,15 @@ Goal: add deterministic ignored/untracked/tracked classification.
 Deliverables:
 
 - `.sagaignore` parser;
-- default ignore rules;
+- default source selection that can include ordinary project dotfiles
+  without silently including new files such as `.env`, credential stores,
+  private keys or VCS databases. Do not inspect excluded contents to explain
+  an omission. Detection is not a guarantee of secret-free content;
+- show why a path is selected, excluded, already tracked or blocked. Require
+  explicit permitted selection for sensitive or newly untracked content.
+  Ignore rules cannot silently drop a tracked file, create a deletion or
+  override a control boundary. No repository-supplied shell, hook, filter,
+  external include, credential helper or network access during inspection;
 - untracked classification;
 - ignored classification;
 - invalid pattern tests.
@@ -3281,7 +3360,10 @@ Deliverables:
 - content root reference;
 - policy epoch reference;
 - crypto epoch reference;
-- operation reference;
+- versioned originating operation ID reserved before state construction.
+  Bind the previous baseline, action and expected scope. Commit the result
+  and new root in the transaction record, not back inside its own ID.
+  Keep the original record usable when v0.57.0 adds ledger queries;
 - state root verification tests.
 
 Verification:
@@ -3298,10 +3380,18 @@ Goal: compare worktree state against the current state root.
 
 Deliverables:
 
-- current world lookup scaffold;
+- compare against an explicit verified v0.42.0 local baseline, or show
+  `no baseline` on a genuinely new store. Missing or corrupt prior state is
+  not empty. Resolve the current draft or world only once v0.47.0 exists;
 - worktree scan integration;
 - added/modified/deleted output;
 - untracked output;
+- show included and omitted paths separately, with bounded reasons and a
+  next action for permission errors, incomplete scans, stale indexes and
+  unsupported names. Incomplete is never reported as clean;
+- stable, versioned `--json` output for automation with deterministic order,
+  result codes and coverage fields. Escape terminal controls and distinguish
+  path identity from display text. Default output is concise and redacted;
 - status tests with fixture directories.
 
 Verification:
@@ -3311,7 +3401,9 @@ Verification:
 
 Exit criteria:
 
-- `saga status` is useful for a simple local project.
+- `saga status` works offline on a new and an existing project without
+  executing project code. Golden-test new, clean, changed, excluded, locked
+  and incomplete states; use fixtures for later features.
 
 ### v0.44.0 - Text Diff
 
@@ -3323,6 +3415,10 @@ Deliverables:
 - deterministic path ordering;
 - context line option;
 - UTF-8 and non-UTF-8 behavior;
+- reuse the status baseline and selected path set. Bound bytes, lines,
+  edit work and output from first use; clearly mark truncation. No binary
+  dump, text-conversion hook, unescaped control sequence or unrequested
+  disclosure of excluded content. A failed read is not a deletion;
 - add/modify/delete tests.
 
 Verification:
@@ -3406,7 +3502,10 @@ Deliverables:
 - alias update transaction atomically bound to objects and world states;
 - alias rollback test;
 - concurrent writer and stale-CAS tests;
-- current world pointer.
+- current world pointer;
+- keep the local draft cursor separate from the signed multi-head register.
+  Use the v0.42.0 operation identity for each cursor change. Before v0.71.0
+  only local cursors can move, never an authoritative world frontier.
 
 Verification:
 
@@ -3441,19 +3540,19 @@ Exit criteria:
 
 - A user can create a draft world without mutating the source world.
 
-### v0.49.0 - World Switch Materialization
+### v0.49.0 - World Switch Preview
 
-Goal: materialize another world into the worktree safely.
+Goal: show what switching worlds would do before enabling destructive writes.
 
 Deliverables:
 
 - tree diff between materialized states;
 - staged file update plan;
-- durable materialization journal;
-- backup, resume, and rollback plan;
-- honest partial-materialization state after interruption;
-- `saga world switch`;
-- write, rename, sync, interruption, and recovery tests.
+- backup, resume and rollback requirements for v0.51.0;
+- `saga world switch --dry-run` with expected old and new roots, conflicts,
+  estimated space and affected paths. Never write files, create backups or
+  advance the cursor. A preview is not a reusable permission to switch;
+- read-only tests including disappearing files and concurrent alias changes.
 
 Verification:
 
@@ -3462,9 +3561,8 @@ Verification:
 
 Exit criteria:
 
-- Switching worlds is detectably and recoverably transactional at the Sagnir
-  level; it does not claim that a multi-file filesystem update is globally
-  atomic.
+- The preview cannot change either the worktree or selected world. Live
+  switching waits for both v0.50.0 protection and v0.51.0 recovery.
 
 ### v0.50.0 - Dirty Worktree Protection
 
@@ -3475,6 +3573,9 @@ Deliverables:
 - dirty worktree detector;
 - safe refusal output;
 - explicit override policy;
+- refuse conflicting dirty, untracked, ignored and unreadable destinations
+  by default. No blanket force flag can bypass control-path exclusion or
+  substitute an earlier preview for current file identities;
 - tests for modified, deleted, untracked, and ignored files.
 
 Verification:
@@ -3494,6 +3595,10 @@ without overstating filesystem atomicity.
 Deliverables:
 
 - canonical local materialization journal;
+- activate `saga world switch` for admitted local views only. Recompute the
+  v0.49.0 plan and v0.50.0 protections under retained handles at dispatch.
+  Refuse stale roots or changed destinations. Save recoverable preimages
+  before replacing files, including permissions and admitted symlink data;
 - expected old and intended new worktree state commitments;
 - per-path staged, published, restored, and failed states;
 - durable progress markers and directory synchronization;
@@ -3509,6 +3614,8 @@ Exit criteria:
 
 - Every interrupted multi-file materialization is detected at startup and can
   be resumed, rolled back, or reported for bounded manual repair.
+- Never describe multiple file replacements as one atomic filesystem
+  update. Recovery must not overwrite edits made after an interruption.
 
 ### v0.52.0 - Replica Retirement And Causal Compaction
 
@@ -3517,6 +3624,10 @@ Goal: bound causal context growth without hiding unseen concurrent state.
 Deliverables:
 
 - signed replica retirement transition;
+- exercise signing and publication with fixtures at this stop. The v0.52.0
+  decoder and refusal rules can enforce an existing fence, but issuing new
+  acknowledgements, checkpoints or authoritative retirements and advancing
+  fences require v0.70.0 compound admission;
 - causal-stability certificate bound to one membership epoch and exact replica
   set;
 - acknowledged frontier and sequence watermark from every active replica in
@@ -3551,8 +3662,9 @@ Deliverables:
   matching v0.23.6 terminal-operation fence and archive eligibility; its replica
   set/frontiers/watermarks/incarnations must cover every affected operation
   scope, and a governance quorum cannot stand in for a missing acknowledgement;
-- activate the formerly inert v0.23.6 fence/archive transition only after one
-  typed admission result verifies the exact v0.27.0 checkpoint ancestry,
+- implement and verify the v0.23.6 fence/archive transition. Production
+  advancement requires v0.70.0 authority as well as a typed result verifying
+  the exact v0.27.0 checkpoint ancestry,
   v0.35.0 canonical retention/legal-hold decision, membership epoch, every
   active-replica acknowledgement or governed retirement cutoff, covered interval
   proof, and expected old composite authority-state root;
@@ -3566,8 +3678,8 @@ Deliverables:
 - the first production advancement in a store includes a critical
   `TerminalFenceActivation` record that sets the activation feature bit, binds
   the exact v0.52.0 evidence/schema version, raises minimum authoritative
-  verifier and writer versions to at least v0.52.0, and commits the feature floor
-  into store state plus the resulting signed checkpoint;
+  verifier to at least v0.52.0 and writer to at least v0.70.0, and commits
+  the feature floor into store state plus the resulting signed checkpoint;
 - v0.11.0 transactional upgrade machinery stages matching `.saga/FORMAT`
   minimum-version metadata and the critical WAL/checkpoint activation, then
   publishes one recoverable activation result; before final publication the old
@@ -3684,7 +3796,7 @@ Exit criteria:
   above each covered fence plus exact exceptions/retention state rather than
   total lifetime operations, without making an old sequence usable.
 - Once the first fence activates, every writable or fully authoritative verifier
-  honors the durable v0.52.0 feature/version floor; older tools can only enter
+  honors the respective writer or verifier floor; older tools can only enter
   explicitly limited historical read-only inspection where supported.
 - Compaction requires sufficient stability evidence and preserves every
   potentially concurrent admitted head.
@@ -3724,10 +3836,18 @@ Deliverables:
 
 - change object;
 - title and description validation;
+- use `ChangeTitle` for one line of exact UTF-8 up to 256 bytes, including
+  spaces and punctuation, separate from path and world names. Freeze the
+  whitespace and control rules before durable encoding. Bound descriptions
+  separately. Escape untrusted text on display; never treat it as a command,
+  filename, signer or evidence. Provide a non-argv input path for private
+  intent and warn that shell history can retain command-line text;
 - base world reference;
 - base state reference;
 - `saga change begin`;
-- active change file.
+- one explicit active change per local draft, recorded transactionally with
+  its base, scope and originating operation. Never silently replace existing
+  intent. Handle stale drafts, concurrent begin and crash recovery.
 
 Verification:
 
@@ -3770,8 +3890,13 @@ Deliverables:
 - object writes;
 - state root creation;
 - revision creation;
-- world alias update;
-- WAL transaction;
+- local draft cursor compare-and-swap only. Enforce v0.29.0 typed ingest
+  and both policy layers. Refuse missing evidence, unsupported obligations,
+  stale bases and ambiguous heads before any visible write;
+- one recoverable WAL transaction for revision, root, cursor, intent status
+  and immutable v0.42.0 operation record. Commit a durable outcome keyed
+  by operation ID. A retry resolves the previous result or reports
+  uncertainty; it must not duplicate a revision or lose the original intent;
 - interrupted-seal tests.
 
 Verification:
@@ -3794,15 +3919,36 @@ workflow.
 Deliverables:
 
 - `saga save "message"`;
-- auto-create local intent when no active change exists;
-- policy check before world update;
-- operation record for the save workflow;
+- `saga save --dry-run "message"` shows the draft and base, new or reused
+  intent, exact selected changes, exclusions, blockers and next safe action.
+  Use the same scanner and planner as save, but write no object, intent,
+  operation, lock metadata or cursor and request no signature;
+- default to the admitted tracked scope. Allow explicit path selection,
+  including new files, with an unambiguous `--` separator. A first save
+  with no selected paths explains how to add them. Do not silently include
+  unrelated files, convert an unreadable path into deletion or let a scoped
+  deletion remove unseen descendants. Test filenames starting with a dash;
+- auto-create intent only within the successful save transaction when no
+  active change exists. Reuse an existing intent only if the message, base
+  and scope agree; otherwise explain how to seal it or start separately;
+- revalidate exact selected contents, expected cursor, policy and scope
+  immediately before the v0.55.0 transaction. Report changes since preview.
+  Offer a local expected-plan check for automation, never a bearer token.
+  Refuse incomplete or stale selections; leave other edits untouched;
+- never auto-promote, switch worlds, fetch, invoke hooks or publish remotely.
+  Report the resulting revision and operation, what stayed local, missing
+  evidence and the exact assurance achieved. Never label an unsigned draft
+  signed, reviewed, policy-approved for another world or backed up;
 - clear denial output when policy requires more evidence;
 - `saga change amend`;
 - revision parent tracking;
 - `saga log`;
 - `saga log --change`;
-- tests for save workflow, policy denial, and amend chains.
+- test a fresh offline project from status and explicit first selection
+  through save, restart and log, without a daemon, hosted account or external
+  database. Compare with explicit intent plus seal. Test no-op, partial
+  selection, concurrent edits, ignored secrets, policy denial, amend chains
+  and failed output after commit. Include human and versioned JSON results.
 
 Verification:
 
@@ -3824,9 +3970,10 @@ Goal: record user-facing operations as append-only history.
 
 Deliverables:
 
-- operation object;
-- operation log;
-- operation replay;
+- index and expose the existing v0.42.0 operation records. Preserve IDs and
+  original outcomes; a missing record is a gap, never invented history;
+- append-only operation log and read-only replay. Rebuilding the view must
+  not repeat side effects, restore secrets or authorize a new operation;
 - operation display;
 - `saga op log`.
 
@@ -3845,11 +3992,18 @@ Goal: make common local mistakes reversible without erasing history.
 Deliverables:
 
 - inverse operation planner;
+- `saga undo --dry-run` identifies the exact operation, affected paths,
+  inverse, surviving history and conflicts. Limit the default to the latest
+  eligible local operation. Do not implicitly undo remote, protected,
+  administrative, erasure or irreversible effects;
 - `saga undo`;
-- alias restore;
-- worktree restore;
+- compare-and-swap the local draft cursor. Preserve unrelated work and
+  refuse conflicting subsequent edits. Route any requested worktree restore
+  through v0.50.0 dirty checks and v0.51.0 journal recovery;
 - refusal for unsafe undo;
-- undo tests.
+- test save, edit, preview, refuse a conflict, undo and restart including
+  orphaned paths, lost output and interruption during restore. Original
+  sealed history and newer unsaved work remain recoverable.
 
 Verification:
 
@@ -3862,10 +4016,11 @@ Exit criteria:
 
 ## Phase 6: Cryptography, Proof, Convergence, And Promotion
 
-### v0.59.0 - Typed Ingest Enforcement
+### v0.59.0 - Typed Ingest Integration Audit
 
-Goal: implement the v0.29.0 type-state contract across storage, worlds, changes,
-proofs, and policy.
+Goal: audit the v0.29.0 contract already enforced at each first write across
+storage, worlds, changes, proofs and policy. This is not a grace period for
+untyped ingest.
 
 Deliverables:
 
@@ -4089,6 +4244,11 @@ second unauthenticated authority path.
 Deliverables:
 
 - ordinary and emergency key rotation transactions;
+- exercise ordinary rotation, ownership transfer and publication on fixtures
+  until v0.70.0. Only threshold recovery can mint the separate recovery
+  capability here. It cannot authorize normal signing or publication.
+  Model later recipient and session invalidation with fixtures until those
+  features have their own production admission;
 - threshold recovery authorization;
 - independent post-quantum recovery authorization is established before loss.
   Require the same suite floor during emergency operation, including on an
@@ -4170,8 +4330,8 @@ Exit criteria:
 
 ### v0.66.0 - Target-Bound Verification Results
 
-Goal: replace generic bearer-style verification capability with immutable,
-target-specific results.
+Goal: introduce immutable, target-specific verification results without a
+generic bearer-style capability.
 
 Deliverables:
 
@@ -4180,7 +4340,8 @@ Deliverables:
   frontier fields;
 - non-`Copy` ownership and consumption rules for authoritative admission;
 - stale epoch, wrong target, wrong scope, and wrong frontier tests;
-- removal of generic reusable verification tokens.
+- compile-fail tests against reintroducing detached verification tokens or
+  converting a structural diagnostic into a verified result.
 
 Verification:
 
@@ -4448,6 +4609,18 @@ Deliverables:
 - consume that exact typed result to mint a v0.23.4
   `AuthoritativeOperationCapability` for one signing, rotation, promotion, or
   publication action; no earlier or partial validation state can mint it;
+- separate authorization to sign a specific proposed statement from
+  authorization to publish its verified result. The first requires existing
+  authority and all applicable preconditions, not its own future signature.
+  The second rechecks the signed bytes, current roots, independent approvals,
+  epochs and action. One signature cannot authorize its own key or discharge
+  an independent approval obligation;
+- activate `saga actor init` enrollment, invitation issuance and atomic
+  consumption, key lifecycle changes and governance publication only with
+  v0.25.0 verification, current checkpoints and an admitted result for that
+  action. Likewise require all v0.52.0 prerequisites for fence advancement.
+  Test stale invites, duplicate use, replay after recovery and authority
+  changes between signing and publication. World moves wait for v0.71.0;
 - canonical v0.69.1 obligation template/instance evaluation plus v0.69.2
   non-circular identity, evidence-consumption, independence, and typed discharge
   results;
@@ -4494,7 +4667,12 @@ Deliverables:
 - deterministic transition and merge algorithm versions;
 - conflict and resolution references;
 - proof, policy, and crypto commitments;
-- canonical signed transcript integration.
+- canonical signed transcript integration;
+- first signed world update from an explicitly selected local candidate.
+  Re-derive its closure and evaluate the current policy and frontier,
+  consume v0.70.0 admission and atomically publish the new signed transition.
+  Preserve the original draft and its assurance. A denied adoption cannot
+  change the target or cause a second unrequested save.
 
 Verification:
 
@@ -4599,6 +4777,10 @@ Deliverables:
 - missing proof requirements;
 - context-bound signature and threshold evaluation;
 - compound target policy admission;
+- requirements for evidence not yet supported remain unmet, including test
+  and review facts until v0.79.0 and v0.80.0. Report the exact missing
+  requirement and whether this client can satisfy it. Do not suggest
+  disabling policy or using an unverified placeholder;
 - `saga promote --check`.
 
 Verification:
@@ -4618,6 +4800,8 @@ Goal: move proven source state between worlds.
 Deliverables:
 
 - `saga promote`;
+- recheck source and target frontiers, policy, authority and evidence under
+  the commit transaction. An earlier `--check` is never permission to write;
 - signed promotion statement and canonical event;
 - deterministic later compilation into a fact after fact formats are admitted;
 - immutable world transition and result state;
@@ -4759,6 +4943,10 @@ Deliverables:
 - local provenance-record lookup that returns a `ProvenancePreview`, never a
   canonical `Fact`;
 - `saga why`;
+- answer a path query with the last known change, recorded intent and
+  evidence references. Distinguish inferred relationships from authored
+  reasons. Say when a reason was not recorded, visibility is restricted or
+  concurrent heads disagree, without fabricating a single explanation;
 - output is labelled `diagnostic preview` and binds available local source IDs
   but makes no completeness, minimality, policy-discharge, or canonical fact
   claim;
@@ -8147,6 +8335,12 @@ Deliverables:
 - `saga bundle create`;
 - `saga bundle verify`;
 - `saga bundle create --encrypted`;
+- separate standalone inspection from handoff. This version can run
+  read-only outer checks under local limits and report why a transfer
+  would exceed them. It cannot issue a live quarantine lease or retain
+  resumable state. Exercise the following consuming handoff contract with
+  isolated fixtures until v0.112.0 through v0.280.0 dependencies and
+  v0.281.0 namespace isolation exist;
 - recipient-targeted metadata and identity-bearing context-bound bundle
   signatures inside the encrypted authenticated inner manifest;
 - outer signature/identity exposure only through an explicitly selected
@@ -8167,9 +8361,9 @@ Deliverables:
   storage before v0.281.0 quarantine exists;
 - preflight cancellation discards temporary state and creates no trusted or
   resumable semantic capability;
-- successful preflight returns the consuming v0.110.2 `PreflightedBundle`
+- successful handoff preflight returns the consuming v0.110.2 `PreflightedBundle`
   capability retaining exact byte-handle identity and digests for quarantine;
-- successful preflight also binds one exact bounded quarantine reservation for
+- successful handoff also binds one exact bounded quarantine reservation for
   declared/locally capped candidate items, captured bytes, signatures, prepared
   pages/nodes, and subsequent verification work; reservation failure returns
   `ResourceLimit` before quarantine handoff and leaves only disposable temporary
@@ -8200,7 +8394,7 @@ Exit criteria:
 - Manifest estimates are treated as untrusted preflight hints; streaming local
   hard limits remain authoritative throughout verification.
 - No received bundle creates decrypted or resumable semantic state in this
-  release.
+  release. A standalone report cannot be replayed as a handoff capability.
 - Outer preflight cannot hand off to quarantine without one exact aggregate
   capacity reservation, and understated manifests cannot expand it later.
 - Preflight success cannot survive close-and-reopen or path substitution as a

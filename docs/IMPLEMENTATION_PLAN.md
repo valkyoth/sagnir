@@ -13,6 +13,10 @@ Sagnir is an open source source-state engine, object format, proof model, local
 store, and protocol. The implementation must stay useful without a hosted
 service, without a central server, and without an external database.
 
+The phases here group related design work, not release order. Follow the
+[version plan](VERSION_PLAN.md) for dependencies and activation, and the
+[roadmap](../ROADMAP.md) for the first usable workflows.
+
 ## Core Position
 
 Sagnir tracks source state as worlds, changes, sealed revisions, facts, proofs,
@@ -43,8 +47,10 @@ Default initialization should create a strict integrity posture:
 Normal-user ergonomics should come from workflow commands, not from weakening
 the engine. `saga save "message"` is planned as a secure convenience command
 that creates or reuses local intent, builds the source-state transition, seals
-an immutable revision, records the operation, and updates the current local
-world only when policy allows it.
+an immutable revision, records the operation and advances only a permitted
+local draft. It never implicitly promotes, uploads, changes policy or turns
+an unsigned candidate into an accepted world head. Users can preview the
+same selection without creating a transaction.
 
 Relaxed project behavior must be explicit. Profiles may tune requirements for
 solo, open-source, team, or regulated use, but they must not silently downgrade
@@ -182,9 +188,11 @@ Required work:
 
 Truth rule:
 
-- immutable objects and committed WAL frames are truth;
+- immutable objects and committed WAL frames record durable data. Bytes on
+  disk, a valid checksum and structural reachability do not establish trust;
 - indexes are rebuildable acceleration;
-- aliases are mutable pointers to immutable signed states.
+- admitted world aliases preserve all concurrent signed heads. A local
+  draft cursor cannot substitute for an admitted alias.
 
 ## Phase 2: Worktree, Worlds, And Changes
 
@@ -214,6 +222,10 @@ Design rule:
 - a world is policy-bound state, not just a mutable branch pointer.
 - `saga save` must never bypass configured policy; it only reduces manual CLI
   steps when the same transition would be allowed through primitive commands.
+- First exercise status, diff, scoped save, restart, log and undo offline on
+  a realistic project. Check excluded files, interrupted writes, stale plans
+  and preservation of unrelated edits. Repeat through the versioned machine
+  output. No hosted account, hook, running daemon or server is a prerequisite.
 
 ## Phase 3: Proofs, Policy, And Promotion
 

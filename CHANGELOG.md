@@ -4,6 +4,11 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Added a [roadmap by user outcome](ROADMAP.md) and checks for milestone
+  order, references and release stops. Clarified when governance can sign,
+  when switching can write files and how scoped local drafts, previews,
+  recovery and proof-based promotion differ.
+
 - Added single-line UTF-8 `ChangeTitle` (up to 256 bytes) and
   `ChangeRef::with_title`, retaining the existing name-based constructor.
   Redacted titles, names and lexical paths in debug output.
