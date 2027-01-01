@@ -699,6 +699,9 @@ Deliverables:
 - component-by-component reparse-point refusal;
 - handle-relative directory and file operations;
 - Windows file-ID verification around metadata commits;
+- enforce the same create-only publication, held-lock identity, control-root
+  refusal, metadata pairing, empty-layout upgrade and post-sync revalidation
+  rules as Unix. An inability to guarantee them returns `Unsupported`;
 - owner and access-control admission policy;
 - parent-root and nested-directory durability publication using admitted
   Windows flush semantics and explicit residual limitations;
@@ -743,6 +746,14 @@ Deliverables:
 - declare which document is authoritative when future drafts conflict;
 - durable `.saga/FORMAT` compatibility contract;
 - minimum reader and writer versions in durable format metadata;
+- distinguish an interrupted first creation, an explicit empty v0.9 upgrade,
+  and a previously initialized store that has lost identity or policy. Format
+  1 cannot make this distinction after loss of both files. Before admitting
+  any source data, define a crash-safe completion record bound to the initial
+  realm and format, and require explicit recovery for ambiguous legacy layouts.
+  A local marker alone cannot prove authenticity or rollback resistance.
+  Test every publication/sync interruption and missing-file combination,
+  including with old writers and nonempty directories;
 - read-only compatibility behavior for stores newer than the local writer but
   still within the admitted reader range;
 - unknown-critical-format and unsupported-writer refusal;

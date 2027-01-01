@@ -12,15 +12,22 @@ reopen that canonical path without following symlinks and compare directory
 identities, including after the final parent sync. A later rename can still
 invalidate the display path after initialization returns.
 
-Status: planning document
+## Current Initialization Contract
+
+The following includes unreleased hardening after v0.10.1. It does not change
+the on-disk format. The CLI and daemon open `.` before computing the canonical
+display path. Initialization inside a case-folded `.saga` component, including
+via a canonical alias, is refused. Future persistent operations must retain
+the verified root and store handles, never reopen the returned display path.
 
 A Sagnir project stores local state under `.saga/`.
 
-Planned layout:
+Current layout:
 
 ```text
 .saga/
   FORMAT
+  init.lock
   config.toml
   realm.toml
   objects/
@@ -57,17 +64,20 @@ Initialization:
   controls;
 - memory budgets range from `16MiB` through `1TiB`, and explicit parallelism
   ranges from 1 through 256 workers;
-- `.saga/FORMAT` is written through `.saga/FORMAT.tmp` and rename;
-- realm and config files are written through owner-only temporary files,
-  synchronized, renamed atomically, and followed by a Unix directory sync;
+- FORMAT, realm and config files are written through owner-only temporary
+  files, synchronized and published only if the destination is absent.
+  Linux, Android and Apple targets request exclusive rename. Other Unix
+  targets create an exclusive hard link and unlink the staging name. A crash
+  leaving both links blocks admission. Unsupported publication semantics stop
+  initialization. Each successful publication syncs the store directory;
 - `.saga/` directories are owner-only on Unix systems;
 - `.saga/FORMAT`, realm metadata, and config metadata are read with bounded
   fixed-size buffers that continue across short reads and reject trailing
   bytes beyond the admitted limit;
 - every existing store directory must be a real directory; symlinks and other
   file types fail closed before Sagnir writes through them;
-- realm, config, and init-lock paths must be regular files; symlinks and other
-  file types fail closed;
+- format, realm, config, and init-lock paths must be singly linked regular
+  files owned by the effective user. Group or other write bits are refused;
 - Unix initialization canonicalizes the root, opens each root component with
   no-follow semantics, retains the opened `.saga/` directory handle, and
   resolves directory creation, file opens, cleanup, permission changes,
@@ -77,19 +87,22 @@ Initialization:
   detached transaction from reporting success;
 - existing Unix store directories and files must be owned by the effective
   user running `saga init`;
-- each temporary metadata file remains open through rename, and its device and
+- each temporary metadata file remains open through publication, and its device and
   inode identity must match both the visible temporary entry and committed
   destination;
 - `.saga/init.lock` uses a non-blocking operating-system file lock to serialize
-  concurrent initialization on the admitted Unix backend;
+  callers. Attachment checks compare the visible lock's device, inode and link
+  count against the held lock. After the final sync the format, realm ID and
+  parsed configuration must still match the admitted values;
 - a newly created lock file records diagnostic PID metadata, but existing
   content is never rewritten and does not determine ownership; closing the
   process file handle releases the lock after normal exit or a crash;
 - stale `.saga/FORMAT.tmp` files are removed so interrupted init can be
   retried;
 - running init again against a valid layout is allowed;
-- running init against a valid v0.9.0 format-only layout creates the missing
-  realm and config files without changing the format marker;
+- running init against a valid, empty v0.9.0 format-only layout creates
+  metadata without changing the format marker. Unknown entries or data in a
+  required directory block identity creation;
 - unexpected existing `.saga/FORMAT` content fails closed.
 
 Canonical default config:
@@ -120,25 +133,35 @@ policy release. This release does not claim either path is active.
 
 ## Metadata Recovery
 
-`saga init` validates existing realm and config metadata and fails closed on
-corruption. It does not silently replace either file.
+`saga init` refuses one missing member of the realm/config pair, missing
+FORMAT with metadata present, and malformed metadata. This includes a crash
+between the two publications. Neither temporary files nor lock contents
+authorize repair. Directory setup, lock acquisition and publication are not
+a single all-or-nothing transaction.
+
+**Format 1 limitation:** if both metadata files are lost and no payload or
+unknown entries remain, the layout is indistinguishable from an empty v0.9
+store. Running init can assign a new identity. Do not use init for recovery.
+These checks do not protect against a malicious process with ongoing access as
+the same user, or prove that a well-formed file is authentic.
 
 Until a dedicated repair command is implemented:
 
 1. Copy the complete worktree and `.saga/` directory before changing anything.
 2. Restore `.saga/realm.toml` from a trusted backup. Do not delete it to make
    `saga init` generate a different realm identity.
-3. Restore `.saga/config.toml` from a trusted policy source or correct it to the
-   canonical admitted form. Deleting it recreates default `standard` metadata
-   and is not an accepted recovery method for team or regulated realms.
-4. Run the current local verification gate before trusting the repaired store.
+3. Restore the matching `.saga/FORMAT` and `.saga/config.toml` from a trusted
+   backup. Never replace a missing team or regulated profile with defaults.
+4. Verify the expected identity and policy against independent records. With
+   no trusted copy, preserve the original and stop. A genuinely new, interrupted
+   first setup can start again in a separate empty directory.
 
 The planned local fsck release must provide a non-mutating metadata repair plan
 before any automated repair command is admitted. Repair must never change a
 realm ID or weaken profile metadata without explicit operator confirmation and
 an append-only operation record.
 
-Recovery rule:
+## Planned WAL Recovery
 
 - committed WAL transactions are replayed;
 - incomplete transactions are ignored;

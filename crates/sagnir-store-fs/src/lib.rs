@@ -23,15 +23,26 @@ pub enum StoreInitStatus {
 
 /// Initializes or validates the store. The returned path is for display only.
 pub fn initialize(cwd: &Path) -> io::Result<(StoreInitStatus, PathBuf)> {
-    let store = SecureStore::open(cwd)?;
-    let status = create_store_layout(&store)?;
+    let mut store = SecureStore::open(cwd)?;
+    let status = create_store_layout(&mut store)?;
     Ok((status, store.into_root_path()))
 }
 
-fn create_store_layout(store: &SecureStore) -> io::Result<StoreInitStatus> {
+fn create_store_layout(store: &mut SecureStore) -> io::Result<StoreInitStatus> {
     let _lock = InitLock::acquire(store)?;
 
     let already_initialized = existing_format_is_valid(store)?;
+    let existing = metadata::read_pair(store)?;
+    match (already_initialized, existing) {
+        (false, Some(_)) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "missing .saga/FORMAT for existing realm; restore it from a trusted backup",
+            ));
+        }
+        (_, None) => store.require_empty_layout()?,
+        (true, Some(_)) => {}
+    }
 
     for dir in INIT_DIRECTORIES {
         if dir != STORE_DIR {
@@ -40,17 +51,32 @@ fn create_store_layout(store: &SecureStore) -> io::Result<StoreInitStatus> {
     }
 
     store.remove_file_if_exists(FORMAT_TEMP_FILE)?;
+    store.remove_file_if_exists(sagnir_store::REALM_TEMP_FILE)?;
+    store.remove_file_if_exists(sagnir_store::CONFIG_TEMP_FILE)?;
 
     if !already_initialized {
         write_format_file(store)?;
     }
-    metadata::ensure_store_metadata(store)?;
+    let expected = match existing {
+        Some(pair) => pair,
+        None => metadata::create_pair(store)?,
+    };
     store.finish_initialization()?;
+    verify_completed_layout(store, expected)?;
     Ok(if already_initialized {
         StoreInitStatus::AlreadyInitialized
     } else {
         StoreInitStatus::Created
     })
+}
+
+fn verify_completed_layout(store: &SecureStore, expected: metadata::Pair) -> io::Result<()> {
+    if !existing_format_is_valid(store)? || metadata::read_pair(store)? != Some(expected) {
+        return Err(io::Error::other(
+            "Sagnir metadata changed during initialization",
+        ));
+    }
+    Ok(())
 }
 
 fn existing_format_is_valid(store: &SecureStore) -> io::Result<bool> {
@@ -84,26 +110,10 @@ fn unexpected_format<T>() -> io::Result<T> {
 }
 
 fn write_format_file(store: &SecureStore) -> io::Result<()> {
-    let mut temp_file = match store.create_new_file(FORMAT_TEMP_FILE) {
-        Ok(file) => file,
-        Err(error) => {
-            let _ = store.remove_file_if_exists(FORMAT_TEMP_FILE);
-            return Err(error);
-        }
-    };
-
-    if let Err(error) = temp_file
-        .write_all(FORMAT_FILE_CONTENT.as_bytes())
-        .and_then(|()| temp_file.sync_all())
-    {
-        let _ = store.remove_file_if_exists(FORMAT_TEMP_FILE);
-        return Err(error);
-    }
-    if let Err(error) = store.commit_file(&temp_file, FORMAT_TEMP_FILE, FORMAT_FILE) {
-        let _ = store.remove_file_if_exists(FORMAT_TEMP_FILE);
-        return Err(error);
-    }
-    Ok(())
+    let mut temp = store.create_new_file(FORMAT_TEMP_FILE)?;
+    temp.write_all(FORMAT_FILE_CONTENT.as_bytes())?;
+    temp.sync_all()?;
+    store.commit_file(&temp, FORMAT_TEMP_FILE, FORMAT_FILE)
 }
 
 struct InitLock {
@@ -111,7 +121,7 @@ struct InitLock {
 }
 
 impl InitLock {
-    fn acquire(store: &SecureStore) -> io::Result<Self> {
+    fn acquire(store: &mut SecureStore) -> io::Result<Self> {
         let (mut file, created) = open_init_lock(store)?;
         match file.try_lock() {
             Ok(()) => {}
@@ -123,6 +133,7 @@ impl InitLock {
             }
             Err(fs::TryLockError::Error(error)) => return Err(error),
         };
+        store.bind_lock(&file)?;
         if created {
             write_init_lock_content(&mut file)?;
         }
@@ -131,6 +142,15 @@ impl InitLock {
 }
 
 fn check_root_path(cwd: &Path) -> io::Result<()> {
+    if cwd
+        .components()
+        .any(|part| part.as_os_str().eq_ignore_ascii_case(STORE_DIR))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "refusing to initialize inside Sagnir control data",
+        ));
+    }
     if is_restricted_init_root(cwd) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,

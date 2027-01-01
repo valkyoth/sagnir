@@ -15,6 +15,14 @@ impl SecureStore {
         self.0
     }
 
+    pub(crate) fn bind_lock(&mut self, _: &fs::File) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub(crate) fn require_empty_layout(&self) -> io::Result<()> {
+        Err(unsupported())
+    }
+
     pub(crate) fn ensure_directory(&self, _: &str) -> io::Result<()> {
         Err(unsupported())
     }

@@ -9,54 +9,52 @@ use sagnir_store::{
 
 use super::secure_store::SecureStore;
 
-pub(super) fn ensure_store_metadata(store: &SecureStore) -> io::Result<()> {
-    let realm_exists = read_realm(store)?.is_some();
-    let config_exists = read_config(store)?.is_some();
-    store.remove_file_if_exists(REALM_TEMP_FILE)?;
-    store.remove_file_if_exists(CONFIG_TEMP_FILE)?;
-
-    if !realm_exists {
-        write_new_realm(store)?;
-    }
-    if !config_exists {
-        write_default_config(store)?;
-    }
-    Ok(())
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) struct Pair {
+    realm: RealmMetadata,
+    config: RealmConfig,
 }
 
-fn write_new_realm(store: &SecureStore) -> io::Result<()> {
-    let metadata =
-        RealmMetadata::new(RealmId::new(random_realm_bytes()?)).map_err(metadata_error)?;
-    let mut output = [0_u8; REALM_FILE_MAX];
-    let len = write_realm_toml(metadata, &mut output).map_err(metadata_error)?;
-    write_metadata_file(store, REALM_FILE, REALM_TEMP_FILE, &output[..len])
+pub(super) fn read_pair(store: &SecureStore) -> io::Result<Option<Pair>> {
+    match (read_realm(store)?, read_config(store)?) {
+        (Some(realm), Some(config)) => Ok(Some(Pair { realm, config })),
+        (None, None) => Ok(None),
+        _ => Err(invalid_data(
+            "incomplete Sagnir metadata; restore realm.toml and config.toml from a trusted backup",
+        )),
+    }
 }
 
-fn write_default_config(store: &SecureStore) -> io::Result<()> {
+pub(super) fn create_pair(store: &SecureStore) -> io::Result<Pair> {
+    let realm = new_realm(getrandom::fill)?;
+    let config = RealmConfig::default();
     let mut output = [0_u8; CONFIG_FILE_MAX];
-    let len = write_config_toml(RealmConfig::default(), &mut output).map_err(metadata_error)?;
-    write_metadata_file(store, CONFIG_FILE, CONFIG_TEMP_FILE, &output[..len])
+    let len = write_realm_toml(realm, &mut output[..REALM_FILE_MAX]).map_err(metadata_error)?;
+    write_metadata_file(store, REALM_FILE, REALM_TEMP_FILE, &output[..len])?;
+    let len = write_config_toml(config, &mut output).map_err(metadata_error)?;
+    write_metadata_file(store, CONFIG_FILE, CONFIG_TEMP_FILE, &output[..len])?;
+    Ok(Pair { realm, config })
 }
 
-fn read_realm(store: &SecureStore) -> io::Result<Option<()>> {
+fn read_realm(store: &SecureStore) -> io::Result<Option<RealmMetadata>> {
     let Some((buffer, len)) = read_bounded::<REALM_FILE_MAX>(store, REALM_FILE)? else {
         return Ok(None);
     };
     let content = std::str::from_utf8(&buffer[..len])
         .map_err(|_| invalid_data("existing .saga/realm.toml is not valid UTF-8"))?;
     parse_realm_toml(content)
-        .map(|_| Some(()))
+        .map(Some)
         .map_err(|error| invalid_data(&format!("invalid .saga/realm.toml: {error}")))
 }
 
-fn read_config(store: &SecureStore) -> io::Result<Option<()>> {
+fn read_config(store: &SecureStore) -> io::Result<Option<RealmConfig>> {
     let Some((buffer, len)) = read_bounded::<CONFIG_FILE_MAX>(store, CONFIG_FILE)? else {
         return Ok(None);
     };
     let content = std::str::from_utf8(&buffer[..len])
         .map_err(|_| invalid_data("existing .saga/config.toml is not valid UTF-8"))?;
     parse_config_toml(content)
-        .map(|_| Some(()))
+        .map(Some)
         .map_err(|error| invalid_data(&format!("invalid .saga/config.toml: {error}")))
 }
 
@@ -103,31 +101,20 @@ fn write_metadata_file(
     temp_path: &str,
     content: &[u8],
 ) -> io::Result<()> {
-    store.remove_file_if_exists(temp_path)?;
     let mut temp = store.create_new_file(temp_path)?;
-    if let Err(error) = temp.write_all(content).and_then(|()| temp.sync_all()) {
-        let _ = store.remove_file_if_exists(temp_path);
-        return Err(error);
-    }
-    if let Err(error) = store.commit_file(&temp, temp_path, path) {
-        let _ = store.remove_file_if_exists(temp_path);
-        return Err(error);
-    }
-    Ok(())
+    temp.write_all(content)?;
+    temp.sync_all()?;
+    store.commit_file(&temp, temp_path, path)
 }
 
-fn random_realm_bytes() -> io::Result<[u8; ID_BYTES]> {
+fn new_realm(
+    fill: impl FnOnce(&mut [u8]) -> Result<(), getrandom::Error>,
+) -> io::Result<RealmMetadata> {
     let mut bytes = [0_u8; ID_BYTES];
-    for _ in 0..2 {
-        getrandom::fill(&mut bytes)
-            .map_err(|_| io::Error::other("operating system random source unavailable"))?;
-        if bytes != [0_u8; ID_BYTES] {
-            return Ok(bytes);
-        }
-    }
-    Err(io::Error::other(
-        "operating system random source returned an invalid realm ID",
-    ))
+    fill(&mut bytes).map_err(|_| io::Error::other("operating system random source unavailable"))?;
+    RealmMetadata::new(RealmId::new(bytes)).map_err(|_| {
+        io::Error::other("operating system random source returned an invalid realm ID")
+    })
 }
 
 fn metadata_error(error: sagnir_store::StoreMetadataError) -> io::Error {

@@ -4,6 +4,11 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Bound live initialization to the working directory and visible lock. Refuse
+  nested control roots, competing destinations, writable-by-others metadata,
+  orphan files and new identities over populated stores. Check the metadata
+  again after sync. See [recovery limits](docs/local-store.md#metadata-recovery)
+  before retrying an interrupted setup. Dry runs now include the lock file.
 - Fixed a panic on some four-byte UTF-8 path stems. Prevented partial writes
   on short codec, header and metadata buffers. Tightened numeric and whitespace
   validation in both metadata parsers and added round-trip fuzz checks.

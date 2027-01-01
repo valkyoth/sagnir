@@ -1,5 +1,7 @@
 use crate::{CliOutput, runtime_error, sanitize_for_display, unexpected_argument};
-use sagnir::store::{CONFIG_FILE, FORMAT_FILE, INIT_DIRECTORIES, REALM_FILE, STORE_DIR};
+use sagnir::store::{
+    CONFIG_FILE, FORMAT_FILE, INIT_DIRECTORIES, INIT_LOCK_FILE, REALM_FILE, STORE_DIR,
+};
 use sagnir_store_fs::{StoreInitStatus, initialize};
 use std::path::Path;
 
@@ -14,7 +16,14 @@ where
             if let Some(extra) = args.next() {
                 return unexpected_argument("--dry-run", extra.as_ref());
             }
-            init_dry_run(cwd)
+            if cwd == Path::new(".") {
+                match std::env::current_dir() {
+                    Ok(path) => init_dry_run(&path),
+                    Err(_) => runtime_error("could not determine current directory"),
+                }
+            } else {
+                init_dry_run(cwd)
+            }
         }
         Some(arg) => unexpected_argument("init", arg.as_ref()),
     }
@@ -31,7 +40,7 @@ fn init_dry_run(cwd: &Path) -> CliOutput {
         stdout.push('\n');
     }
     stdout.push_str("\nFiles:\n");
-    for file in [FORMAT_FILE, REALM_FILE, CONFIG_FILE] {
+    for file in [FORMAT_FILE, REALM_FILE, CONFIG_FILE, INIT_LOCK_FILE] {
         stdout.push_str("  ");
         stdout.push_str(file);
         stdout.push('\n');

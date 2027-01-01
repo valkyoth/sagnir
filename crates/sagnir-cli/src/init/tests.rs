@@ -1,6 +1,10 @@
 use sagnir::store::{FORMAT_FILE_CONTENT, FORMAT_TEMP_FILE, INIT_DIRECTORIES, INIT_LOCK_FILE};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+#[path = "../../../../tests/temp_root.rs"]
+mod temp_root;
+use temp_root::TempRoot;
 
 use sagnir::store::{
     CONFIG_FILE, CONFIG_TEMP_FILE, FORMAT_FILE, Profile, REALM_FILE, REALM_TEMP_FILE, RealmConfig,
@@ -25,6 +29,7 @@ fn init_dry_run_lists_layout_without_writing() -> std::io::Result<()> {
     assert!(output.stdout.contains("  .saga/FORMAT\n"));
     assert!(output.stdout.contains("  .saga/realm.toml\n"));
     assert!(output.stdout.contains("  .saga/config.toml\n"));
+    assert!(output.stdout.contains("  .saga/init.lock\n"));
     assert!(output.stdout.contains("No changes written.\n"));
     assert_eq!(output.stderr, "");
     assert!(!root.path().join(".saga").exists());
@@ -362,30 +367,6 @@ fn init_rejects_unexpected_argument() {
     crate::tests::assert_output(&["init", "now"], 2, "", &expected);
 }
 
-struct TempRoot {
-    path: PathBuf,
-}
-
-impl TempRoot {
-    fn new(name: &str) -> std::io::Result<Self> {
-        let path =
-            std::env::temp_dir().join(format!("sagnir-cli-test-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        create_dir(&path)?;
-        Ok(Self { path })
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempRoot {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
-
 fn assert_format_file(root: &Path) -> std::io::Result<()> {
     let content = fs::read_to_string(root.join(".saga/FORMAT"))?;
     assert_eq!(content, FORMAT_FILE_CONTENT);
@@ -419,5 +400,13 @@ fn create_dir<P: AsRef<Path>>(path: P) -> std::io::Result<()> {
 }
 
 fn write_file<P: AsRef<Path>>(path: P, content: &[u8]) -> std::io::Result<()> {
-    fs::write(path, content)
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .create(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(content)
 }

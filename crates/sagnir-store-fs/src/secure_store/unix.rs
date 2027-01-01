@@ -6,11 +6,14 @@ use std::path::{Component, Path, PathBuf};
 
 use rustix::fd::{AsFd, OwnedFd};
 use rustix::fs::{
-    AtFlags, CWD, Dev, Mode, OFlags, fchmod, fstat, fsync, mkdirat, openat, renameat, unlinkat,
+    AtFlags, CWD, Dev, Mode, OFlags, fchmod, fstat, fsync, mkdirat, openat, statat, unlinkat,
 };
 use rustix::process::geteuid;
 
-use sagnir_store::STORE_DIR;
+use sagnir_store::{INIT_LOCK_FILE, STORE_DIR};
+
+mod layout;
+mod publication;
 
 const OWNER_DIR: Mode = Mode::RUSR.union(Mode::WUSR).union(Mode::XUSR);
 const OWNER_FILE: Mode = Mode::RUSR.union(Mode::WUSR);
@@ -21,6 +24,7 @@ pub(crate) struct SecureStore {
     root: OwnedFd,
     dir: OwnedFd,
     store_id: FileId,
+    lock_id: Option<FileId>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -61,11 +65,17 @@ impl SecureStore {
             root,
             dir,
             store_id,
+            lock_id: None,
         })
     }
 
     pub(crate) fn into_root_path(self) -> PathBuf {
         self.canonical_root
+    }
+
+    pub(crate) fn bind_lock(&mut self, lock: &fs::File) -> io::Result<()> {
+        self.lock_id = Some(file_id(lock)?);
+        self.verify_attached()
     }
 
     pub(crate) fn ensure_directory(&self, store_path: &str) -> io::Result<()> {
@@ -143,7 +153,7 @@ impl SecureStore {
 
         let from_name = store_entry_name(from)?;
         let to_name = store_entry_name(to)?;
-        renameat(&self.dir, from_name, &self.dir, to_name).map_err(io::Error::from)?;
+        publication::publish_new(&self.dir, from_name, to_name)?;
 
         let committed = self
             .open_existing_file(to, false)?
@@ -175,6 +185,18 @@ impl SecureStore {
             open_directory(&self.root, STORE_DIR).map_err(|_| namespace_changed_error())?;
         if file_id(&visible)? != self.store_id {
             return Err(namespace_changed_error());
+        }
+        if let Some(expected) = self.lock_id {
+            let lock = statat(
+                &self.dir,
+                store_entry_name(INIT_LOCK_FILE)?,
+                AtFlags::SYMLINK_NOFOLLOW,
+            )
+            .map_err(|_| namespace_changed_error())?;
+            if lock.st_dev != expected.device || lock.st_ino != expected.inode || lock.st_nlink != 1
+            {
+                return Err(namespace_changed_error());
+            }
         }
         Ok(())
     }
@@ -269,6 +291,12 @@ fn validate_regular_file(file: &fs::File) -> io::Result<()> {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "refusing to use a multiply linked Sagnir store file",
+        ));
+    }
+    if metadata.mode() & 0o022 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "refusing to use a group- or world-writable Sagnir store file",
         ));
     }
     Ok(())

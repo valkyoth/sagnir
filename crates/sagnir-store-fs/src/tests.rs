@@ -1,6 +1,125 @@
+use sagnir_store::{CONFIG_FILE, INIT_LOCK_FILE, REALM_FILE};
 use sagnir_store::{FORMAT_FILE, FORMAT_TEMP_FILE};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+#[path = "../../../tests/temp_root.rs"]
+mod temp_root;
+pub(crate) use temp_root::TempRoot;
+
+#[test]
+fn publication_does_not_replace_a_competing_entry() -> io::Result<()> {
+    let root = TempRoot::new("occupied")?;
+    let store = super::SecureStore::open(root.path())?;
+    let temp = store.create_new_file(FORMAT_TEMP_FILE)?;
+    let destination = root.path().join(FORMAT_FILE);
+    fs::write(&destination, b"already here")?;
+    assert!(
+        matches!(store.commit_file(&temp, FORMAT_TEMP_FILE, FORMAT_FILE),
+                     Err(e) if e.kind() == io::ErrorKind::AlreadyExists)
+    );
+    assert_eq!(fs::read(destination)?, b"already here");
+    assert!(root.path().join(FORMAT_TEMP_FILE).is_file());
+    Ok(())
+}
+
+#[test]
+fn replacement_lock_invalidates_the_first_writer() -> io::Result<()> {
+    let root = TempRoot::new("lock-replaced")?;
+    let mut store = super::SecureStore::open(root.path())?;
+    let _guard = super::InitLock::acquire(&mut store)?;
+    let path = root.path().join(INIT_LOCK_FILE);
+    fs::rename(&path, root.path().join("held"))?;
+    fs::write(&path, b"another writer")?;
+    assert!(store.ensure_directory(".saga/objects").is_err());
+    assert!(store.finish_initialization().is_err());
+    assert!(!root.path().join(".saga/objects").exists());
+    assert_eq!(fs::read(path)?, b"another writer");
+    Ok(())
+}
+
+#[test]
+fn a_second_link_to_the_held_lock_stops_publication() -> io::Result<()> {
+    let root = TempRoot::new("lock-multilink")?;
+    let mut store = super::SecureStore::open(root.path())?;
+    let _guard = super::InitLock::acquire(&mut store)?;
+    fs::hard_link(root.path().join(INIT_LOCK_FILE), root.path().join("link"))?;
+    assert!(store.create_new_file(FORMAT_TEMP_FILE).is_err());
+    Ok(())
+}
+
+#[test]
+fn revalidation_detects_valid_but_different_metadata() -> io::Result<()> {
+    let root = TempRoot::new("metadata-change")?;
+    super::initialize(root.path())?;
+    let mut store = super::SecureStore::open(root.path())?;
+    let _guard = super::InitLock::acquire(&mut store)?;
+    let expected = super::metadata::read_pair(&store)?.ok_or(io::ErrorKind::NotFound)?;
+    super::verify_completed_layout(&store, expected)?;
+    let path = root.path().join(CONFIG_FILE);
+    let config = fs::read_to_string(&path)?;
+    fs::write(&path, config.replace("standard", "solo"))?;
+    assert!(super::verify_completed_layout(&store, expected).is_err());
+    fs::write(&path, config)?;
+    fs::remove_file(root.path().join(FORMAT_FILE))?;
+    assert!(super::verify_completed_layout(&store, expected).is_err());
+    Ok(())
+}
+
+#[test]
+fn writable_metadata_and_locks_are_refused_without_chmod() -> io::Result<()> {
+    let root = TempRoot::new("writable")?;
+    super::initialize(root.path())?;
+    for file in [FORMAT_FILE, CONFIG_FILE, REALM_FILE, INIT_LOCK_FILE] {
+        let path = root.path().join(file);
+        for mode in [0o620, 0o602] {
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
+            assert!(matches!(super::initialize(root.path()), Err(e)
+                if e.kind() == io::ErrorKind::PermissionDenied));
+            assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, mode);
+        }
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    }
+    super::initialize(root.path())?;
+    Ok(())
+}
+
+#[test]
+fn missing_pair_does_not_reidentify_a_populated_store() -> io::Result<()> {
+    for (name, payload) in [
+        ("payload", ".saga/objects/present"),
+        ("unknown", ".saga/unknown"),
+    ] {
+        let root = TempRoot::new(name)?;
+        super::initialize(root.path())?;
+        fs::remove_file(root.path().join(REALM_FILE))?;
+        fs::remove_file(root.path().join(CONFIG_FILE))?;
+        fs::write(root.path().join(payload), b"preserve")?;
+        assert!(super::initialize(root.path()).is_err());
+        assert!(!root.path().join(REALM_FILE).exists());
+        assert!(!root.path().join(CONFIG_FILE).exists());
+        assert_eq!(fs::read(root.path().join(payload))?, b"preserve");
+    }
+    Ok(())
+}
+
+#[test]
+fn control_directories_cannot_become_realms_even_through_an_alias() -> io::Result<()> {
+    let root = TempRoot::new("nested")?;
+    let nested = root.path().join(".SaGa").join("objects");
+    fs::create_dir_all(&nested)?;
+    let alias = root.path().join("alias");
+    std::os::unix::fs::symlink(&nested, &alias)?;
+    for path in [&nested, &alias] {
+        assert!(
+            matches!(super::initialize(path), Err(e) if e.kind() == io::ErrorKind::PermissionDenied)
+        );
+        assert!(!nested.join(".saga").exists());
+    }
+    Ok(())
+}
 
 #[test]
 fn stable_root_alias_reports_the_bound_canonical_directory() -> std::io::Result<()> {
@@ -67,33 +186,17 @@ fn store_rejects_replaced_temporary_file_before_commit() -> std::io::Result<()> 
     Ok(())
 }
 
-pub(crate) struct TempRoot {
-    path: PathBuf,
-}
-
-impl TempRoot {
-    pub(crate) fn new(name: &str) -> std::io::Result<Self> {
-        let path =
-            std::env::temp_dir().join(format!("sagnir-fs-test-{}-{name}", std::process::id()));
-        create_dir(&path)?;
-        Ok(Self { path })
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempRoot {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
-
 fn create_dir<P: AsRef<Path>>(path: P) -> std::io::Result<()> {
     fs::create_dir(path)
 }
 
 fn write_file<P: AsRef<Path>>(path: P, content: &[u8]) -> std::io::Result<()> {
-    fs::write(path, content)
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(content)
 }

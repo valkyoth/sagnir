@@ -50,6 +50,8 @@ exposure.
 - path traversal during worktree materialization;
 - symlink traversal outside the worktree or into `.saga/` control data;
 - concurrent namespace replacement during privileged local-store operations;
+- replaced lock names, competing publications, ambiguous partial metadata and
+  loss of identity or configured policy during retry;
 - `.saga/` control data accidentally tracked as source;
 - forged facts or reviews;
 - forged or replayed command events;
@@ -231,6 +233,9 @@ exposure.
 - effective-user ownership checks, retained root/store identities, attachment
   checks, and temporary/committed file identity checks prevent detached or
   substituted Unix initialization from reporting success;
+- exclusive publication, lock attachment checks, and pair validation before and
+  after initialization. Empty format-only stores remain ambiguous until the
+  compatibility contract adds explicit initialization state;
 - non-Unix stateful initialization fails closed until a native
   handle-relative backend has hosted security tests;
 - future filesystem APIs must use a verified worktree-path type so symlink

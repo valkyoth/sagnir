@@ -3,6 +3,24 @@ use std::io::{self, Read};
 use super::read_bounded_reader;
 
 #[test]
+fn failed_or_zero_entropy_never_creates_a_realm() {
+    let failed = super::new_realm(|bytes| {
+        bytes[0] = 1;
+        Err(getrandom::Error::UNSUPPORTED)
+    });
+    assert!(failed.is_err());
+    assert!(super::new_realm(|_| Ok(())).is_err());
+    let accepted = super::new_realm(|bytes| {
+        bytes.fill(0x5a);
+        Ok(())
+    });
+    assert_eq!(
+        accepted.map(|realm| realm.id().bytes()).ok(),
+        Some([0x5a; sagnir_core::ID_BYTES])
+    );
+}
+
+#[test]
 fn bounded_reader_collects_short_reads_until_eof() -> io::Result<()> {
     let reader = ShortReader::new(b"format = 1\nprofile = \"standard\"\n", 3);
     let (buffer, len) = read_bounded_reader::<64, _>(reader)?;

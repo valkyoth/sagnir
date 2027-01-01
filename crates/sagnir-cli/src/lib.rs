@@ -38,13 +38,8 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    match std::env::current_dir() {
-        Ok(cwd) => dispatch_at(args, &cwd),
-        Err(error) => runtime_error(&format!(
-            "could not determine current directory: {}",
-            sanitize_for_display(&error.to_string())
-        )),
-    }
+    // The store must open the process directory before resolving a display path.
+    dispatch_at(args, Path::new("."))
 }
 
 pub fn dispatch_at<I, S>(args: I, cwd: &Path) -> CliOutput

@@ -16,7 +16,7 @@ fn run() -> io::Result<ExitCode> {
             return Ok(ExitCode::from(2));
         }
         return Ok(
-            match std::env::current_dir().and_then(|root| sagnir_store_fs::initialize(&root)) {
+            match sagnir_store_fs::initialize(std::path::Path::new(".")) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(error) => {
                     writeln!(io::stderr().lock(), "sagad init failed: {:?}", error.kind())?;
