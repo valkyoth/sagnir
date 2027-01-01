@@ -23,7 +23,16 @@ pub enum ProofStatus {
 /// This token has no production constructor in the current scaffold. It keeps
 /// call sites honest by preventing ordinary code from marking a report as
 /// verified before the verifier exists.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+///
+/// ```compile_fail
+/// use sagnir_proof::{ProofReport, VerificationToken};
+/// use sagnir_policy::PolicyResult;
+/// fn reuse(token: VerificationToken) {
+///     let _ = ProofReport::verified(token, PolicyResult::Deny);
+///     let _ = ProofReport::verified(token, PolicyResult::Allow);
+/// }
+/// ```
+#[derive(Debug)]
 pub struct VerificationToken {
     _private: (),
 }

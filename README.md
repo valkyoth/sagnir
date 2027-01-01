@@ -51,7 +51,7 @@ Sagnir is licensed under the European Union Public Licence 1.2.
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| Rust workspace | Active | Rust 2024 workspace pinned to Rust stable `1.100.0`. |
+| Rust workspace | Active | Rust 2024 workspace pinned to Rust stable `1.101.0`. |
 | License baseline | Active | EUPL-1.2. |
 | CLI router | Active | `saga help`, `saga version`, `saga init --dry-run`, unknown commands, and extra arguments have stable tested output. |
 | Focused crates | Active | Core, codec, object, store, worktree, change, world, fact, policy, crypto, proof, sync, CLI, and daemon scaffolds. |
@@ -136,7 +136,7 @@ Run the CLI:
 cargo run -p sagnir-cli --bin saga -- version
 ```
 
-Run the normal local gate:
+Install the [gate prerequisites](docs/toolchain-policy.md) and run:
 
 ```bash
 scripts/checks.sh
@@ -154,10 +154,10 @@ Run the rootless Podman smoke path:
 scripts/podman_smoke.sh
 ```
 
-Run the current release gate:
+Run the last release's implementation checks on a development checkout:
 
 ```bash
-scripts/release_0_10_1_gate.sh
+scripts/release_0_10_1_gate.sh pentest-handoff
 ```
 
 ## Current Release Line
@@ -203,7 +203,6 @@ Current release discipline:
 - [Toolchain Policy](docs/toolchain-policy.md)
 - [Modularity Policy](docs/modularity-policy.md)
 - [Unsafe Policy](docs/unsafe-policy.md)
-- [Release Runbook](docs/release-runbook.md)
 
 ## License
 

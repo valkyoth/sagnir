@@ -9,7 +9,7 @@ repository.workspace = true
 
 [dependencies]
 sagnir-core = { path = "../sagnir-core", version = "0.10.1" }
-sanitization = { version = "2.2.0", default-features = false }
+sanitization = { version = "2.2.2", default-features = false }
 
 [lib]
 path = "src/lib.rs"

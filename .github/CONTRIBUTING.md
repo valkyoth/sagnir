@@ -21,7 +21,7 @@ cargo test --workspace
 
 ## Checks
 
-Before opening a pull request, run:
+Install the [gate prerequisites](../docs/toolchain-policy.md) and run:
 
 ```bash
 scripts/checks.sh

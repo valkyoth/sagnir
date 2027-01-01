@@ -1,4 +1,6 @@
 #!/usr/bin/env sh
 set -eu
 
-find scripts -type f -name '*.sh' -exec sh -n {} \;
+for script in scripts/*.sh; do
+    sh -n "$script"
+done

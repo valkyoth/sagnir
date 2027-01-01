@@ -14,4 +14,6 @@ cargo audit --version >/dev/null 2>&1 || {
 }
 
 cargo deny check
-cargo audit
+cargo deny --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check
+cargo audit --deny warnings
+cargo audit --deny warnings --no-fetch --file fuzz/Cargo.lock

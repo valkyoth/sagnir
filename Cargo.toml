@@ -23,7 +23,7 @@ members = [
 [workspace.package]
 version = "0.10.1"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "EUPL-1.2"
 repository = "https://github.com/sagnir/sagnir"
 readme = "README.md"
@@ -46,6 +46,7 @@ overflow-checks = true
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+trim-paths = "all"
 
 [profile.dev]
 overflow-checks = true

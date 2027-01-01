@@ -2,13 +2,31 @@
 
 Status: policy
 
-Sagnir currently pins Rust stable `1.100.0`.
+Sagnir currently pins [Rust stable 1.101.0](https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/).
+Release builds use Cargo's `trim-paths` setting to avoid embedding local
+source paths in diagnostic strings and other compiler-generated output.
 
 ## Update Rule
 
-The release gate runs `scripts/check_latest_crates.sh`. That script checks the
-latest stable Rust manifest, compatible Cargo updates, pinned CI cargo tools,
-and the pinned `actions/checkout` release.
+The release gate runs `scripts/check_latest_crates.sh`. It checks the official
+stable Rust manifest, both container pins for consistency, direct dependency
+versions and checksums against crates.io, and compatible updates in both
+lockfiles using Cargo's locked resolver. It checks installed and CI-pinned
+security tools and verifies every checkout step against the latest release
+commit. Fetch or parsing errors stop the gate. Base image digests still need
+registry review under the [container image policy](container-image-policy.md).
+
+Use Python 3.11+ with system or virtual-environment PyYAML, ripgrep, curl,
+and the versions of `cargo deny` and `cargo audit` pinned by
+`scripts/install_security_tools.sh`. The tooling uses isolated Python, not
+packages from the user site. These are check-time dependencies only.
+
+With `rustix` 1.1.7 and `errno` 0.3.15, Cargo can select two Windows binding
+versions for the Unix-only dependency graph. After a general update use
+`cargo update -p windows-sys@0.101.0 --precise 0.61.2` if needed. The gate
+checks the newest non-yanked 0.61 patch shared by both constraints, and
+asks Cargo to update every other registry package under `--locked`. The
+special case expires on either parent update. Duplicate versions stay denied.
 
 Before changing the toolchain:
 

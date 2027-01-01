@@ -1,6 +1,6 @@
-ARG RUST_VERSION=1.100.0
-ARG SAGNIR_RUST_VERSION=1.100.0
-FROM docker.io/library/rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS build
+ARG RUST_VERSION=1.101.0
+ARG SAGNIR_RUST_VERSION=1.101.0
+FROM docker.io/library/rust:1.101.0-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS build
 ARG SAGNIR_RUST_VERSION
 
 RUN rustup toolchain install "${SAGNIR_RUST_VERSION}" --profile minimal \
@@ -10,10 +10,13 @@ RUN rustup toolchain install "${SAGNIR_RUST_VERSION}" --profile minimal \
         | grep -F "rustc ${SAGNIR_RUST_VERSION} "
 
 WORKDIR /src/sagnir
-COPY . .
+COPY Cargo.toml Cargo.lock README.md rust-toolchain.toml ./
+COPY .cargo/config.toml .cargo/config.toml
+COPY crates/ crates/
+COPY tools/ tools/
 RUN cargo build --locked --release -p sagnir-cli --bin saga
 
-FROM docker.io/library/debian:stable-slim@sha256:fbfb4059d2127120aa05b6e6064523d2102552f0cf0026ddf0701c12f1f8f3e0
+FROM docker.io/library/debian:stable-slim@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db
 LABEL org.opencontainers.image.title="Sagnir"
 LABEL org.opencontainers.image.licenses="EUPL-1.2"
 

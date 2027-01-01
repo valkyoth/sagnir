@@ -27,8 +27,8 @@ Sagnir admits `subtle` for constant-time byte comparison before live signature
 verification, HMAC verification, AEAD tag checks, or secret-dependent proof
 checks rely on those paths.
 
-The security-policy validator rejects known crypto-provider crates in
-`Cargo.lock` unless `subtle` and `sanitization` are also admitted. This keeps
+The security-policy validator requires `subtle` and `sanitization` in the
+workspace and checks both lockfiles for prohibited dependencies. This keeps
 constant-time comparison and explicit memory sanitization policy admission
 ahead of live crypto implementation. `zeroize` is not admitted in Sagnir; use
 `sanitization`, which is `no_std` by default and follows the project's security

@@ -19,4 +19,7 @@ Before any Sagnir container image is release-published:
 - run the rootless Podman smoke;
 - record the image digest in release notes.
 
-The v0.1.0 scaffold does not publish release images.
+Both builders copy manifests, Cargo configuration and source from a filtered
+context. Do not copy the checkout wholesale or send local `.saga/` state,
+credentials or reports to a builder. Use a clean checkout for release builds.
+Sagnir does not yet publish release images.

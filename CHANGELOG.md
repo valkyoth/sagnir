@@ -4,6 +4,17 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Updated Rust to 1.101.0 with release path trimming, refreshed both container
+  images and lockfiles, and updated `getrandom` to 0.4.4, `rustix` to 1.1.7,
+  `sanitization` to 2.2.2 and `cargo-deny` to 0.22.3. Kept checkout v7.0.1
+  and `cargo-audit` 0.23.0. Restricted the build context and checkout credentials.
+- Added locked dependency checks for both workspaces, checksum and CI pin
+  verification, bare-metal and macOS CI coverage, and regression tests for
+  release checks. Fixed silent scanner and documentation failures. Removed
+  `Copy` and `Clone` from the reserved verifier token.
+
+## 0.10.1
+
 - v0.10.1 moves stateful initialization into `sagnir-store-fs` and adds
   local `sagad init`. Unix initialization now syncs the retained store and
   parent directories before success, including on an idempotent retry.

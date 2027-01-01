@@ -37,6 +37,8 @@ __pycache__/
 *.der
 
 # Sagnir runtime data
+.saga/
+.aws/
 cache/
 acme/
 snapshots/

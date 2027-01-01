@@ -18,19 +18,22 @@ if [ -d src ]; then
     exit 1
 fi
 
-find crates tools tests -type f -name '*.rs' 2>/dev/null | while IFS= read -r file; do
+files=$(find crates tools tests fuzz/fuzz_targets -type f -name '*.rs')
+while IFS= read -r file; do
     case "$file" in
         */target/* | */generated/* | */vendor/*)
             continue
             ;;
     esac
 
-    lines="$(wc -l < "$file" | tr -d ' ')"
+    lines="$(awk 'END { print NR }' "$file")"
     if [ "$lines" -gt 500 ]; then
         echo "modularity policy: $file has $lines lines; split before release" >&2
         exit 1
     fi
-done
+done <<EOF
+$files
+EOF
 
 if [ -f Cargo.toml ] && ! grep -q '^resolver = "3"$' Cargo.toml; then
     echo "modularity policy: workspace resolver must be 3 for edition 2024 workspaces" >&2
