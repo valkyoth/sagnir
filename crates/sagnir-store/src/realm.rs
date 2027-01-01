@@ -33,7 +33,7 @@ pub fn parse_realm_toml(input: &str) -> Result<RealmMetadata, StoreMetadataError
 
     let mut format = None;
     let mut id = None;
-    for line in input.lines().map(str::trim).filter(|line| !line.is_empty()) {
+    for line in crate::metadata::lines(input) {
         let (key, value) = assignment(line)?;
         match key {
             "format" => set_once(&mut format, decimal(value)?)?,
@@ -53,16 +53,17 @@ pub fn write_realm_toml(
     metadata: RealmMetadata,
     output: &mut [u8],
 ) -> Result<usize, StoreMetadataError> {
-    let mut writer = MetadataWriter::new(output);
-    writer.push("format = 1\nrealm_id = \"")?;
-    writer.push(REALM_ID_PREFIX)?;
-    for byte in metadata.id().bytes() {
-        let encoded = [hex_digit(byte >> 4), hex_digit(byte & 0x0f)];
-        let text = core::str::from_utf8(&encoded).map_err(|_| StoreMetadataError::InvalidValue)?;
-        writer.push(text)?;
-    }
-    writer.push("\"\n")?;
-    Ok(writer.len())
+    MetadataWriter::encode(output, |writer| {
+        writer.push("format = 1\nrealm_id = \"")?;
+        writer.push(REALM_ID_PREFIX)?;
+        for byte in metadata.id().bytes() {
+            let encoded = [hex_digit(byte >> 4), hex_digit(byte & 0x0f)];
+            let text =
+                core::str::from_utf8(&encoded).map_err(|_| StoreMetadataError::InvalidValue)?;
+            writer.push(text)?;
+        }
+        writer.push("\"\n")
+    })
 }
 
 pub fn parse_realm_id(value: &str) -> Result<RealmId, StoreMetadataError> {
@@ -118,6 +119,21 @@ mod tests {
         assert_eq!(&output[..encoded.len()], encoded.as_bytes());
         assert_eq!(parse_realm_toml(&encoded), Ok(metadata));
         assert!(encoded.contains("sagnir-realm-v1:5a5a"));
+        assert_eq!(
+            parse_realm_toml(&encoded.replace('\n', "\r\n")),
+            Ok(metadata)
+        );
+        for len in 0..encoded.len() {
+            let mut short = [0xa5; REALM_FILE_MAX];
+            assert_eq!(
+                write_realm_toml(metadata, &mut short[..len]),
+                Err(StoreMetadataError::BufferTooSmall)
+            );
+            assert_eq!(short, [0xa5; REALM_FILE_MAX]);
+        }
+        for invalid in ["format = 01", "format\u{a0}= 1", "format = 1\r\r"] {
+            assert!(parse_realm_toml(&encoded.replace("format = 1", invalid)).is_err());
+        }
     }
 
     #[test]

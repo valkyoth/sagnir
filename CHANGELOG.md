@@ -4,6 +4,12 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Fixed a panic on some four-byte UTF-8 path stems. Prevented partial writes
+  on short codec, header and metadata buffers. Tightened numeric and whitespace
+  validation in both metadata parsers and added round-trip fuzz checks.
+- Redacted parsed body and trailing data from debug output. Structural path
+  queries now reject incomplete and cyclic graphs, and resolve IDs to bounded
+  indices before traversal. No stored bytes were migrated.
 - Updated Rust to 1.101.0 with release path trimming, refreshed both container
   images and lockfiles, and updated `getrandom` to 0.4.4, `rustix` to 1.1.7,
   `sanitization` to 2.2.2 and `cargo-deny` to 0.22.3. Kept checkout v7.0.1

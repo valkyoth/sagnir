@@ -73,6 +73,9 @@ pub fn read_u64(input: &[u8]) -> Result<(u64, &[u8]), SagnirError> {
 
 pub fn write_byte_string<'a>(out: &'a mut [u8], input: &[u8]) -> Result<&'a mut [u8], SagnirError> {
     let len = u64::try_from(input.len()).map_err(|_error| SagnirError::InvalidValue)?;
+    if out.len() < U64_BYTES || out.len() - U64_BYTES < input.len() {
+        return Err(SagnirError::BufferTooSmall);
+    }
     let out = write_u64(out, len)?;
     write_bytes(out, input)
 }
@@ -153,12 +156,20 @@ mod tests {
     }
 
     #[test]
-    fn byte_string_writer_rejects_small_buffer() {
-        let mut out = [0_u8; 9];
-        assert_eq!(
-            write_byte_string(&mut out, b"ab").map(|tail| tail.len()),
-            Err(SagnirError::BufferTooSmall)
-        );
+    fn byte_string_writers_leave_every_short_buffer_untouched() {
+        for len in 0..U64_BYTES + 2 {
+            let mut out = [0xa5; U64_BYTES + 2];
+            assert_eq!(
+                write_byte_string(&mut out[..len], b"ab"),
+                Err(SagnirError::BufferTooSmall)
+            );
+            assert_eq!(out, [0xa5; U64_BYTES + 2]);
+            assert_eq!(
+                write_len_prefixed(&mut out[..len], b"ab"),
+                Err(SagnirError::BufferTooSmall)
+            );
+            assert_eq!(out, [0xa5; U64_BYTES + 2]);
+        }
     }
 
     #[test]

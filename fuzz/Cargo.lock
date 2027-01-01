@@ -97,6 +97,7 @@ dependencies = [
  "sagnir-codec",
  "sagnir-core",
  "sagnir-object",
+ "sagnir-store",
  "sagnir-worktree",
 ]
 
@@ -105,6 +106,13 @@ name = "sagnir-object"
 version = "0.10.1"
 dependencies = [
  "sagnir-codec",
+ "sagnir-core",
+]
+
+[[package]]
+name = "sagnir-store"
+version = "0.10.1"
+dependencies = [
  "sagnir-core",
 ]
 

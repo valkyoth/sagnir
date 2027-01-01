@@ -84,11 +84,7 @@ enum VisitState {
     Done,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum VisitError {
-    Cycle(ObjectId),
-    InvalidEntry,
-}
+const _: () = assert!(OBJECT_GRAPH_ENTRIES_MAX <= u8::MAX as usize + 1);
 
 /// Fixed-capacity object relationship graph.
 ///
@@ -158,154 +154,111 @@ impl<const N: usize, const R: usize> ObjectGraph<N, R> {
         self.reference_len
     }
 
+    /// Checks the supplied relationships, not the contents or origin of the objects.
     #[must_use]
     pub fn verify(&self) -> ObjectGraphReport {
-        let mut index = 0;
-        while index < self.reference_len {
-            if let Some(reference) = self.references[index]
-                && self.node_index(reference.target()).is_none()
-            {
-                return ObjectGraphReport::MissingReference(reference);
-            }
-            index += 1;
+        match self.checked_edges() {
+            Ok(_) => ObjectGraphReport::Complete,
+            Err(report) => report,
         }
-
-        let mut states = [VisitState::Unseen; N];
-        let mut entry_index = 0;
-        while entry_index < self.entry_len {
-            if let Err(error) = self.visit(entry_index, &mut states) {
-                return match error {
-                    VisitError::Cycle(id) => ObjectGraphReport::Cycle(id),
-                    VisitError::InvalidEntry => ObjectGraphReport::InvalidEntry,
-                };
-            }
-            entry_index += 1;
-        }
-
-        ObjectGraphReport::Complete
     }
 
+    /// Reachability is defined only for a complete acyclic batch. A missing
+    /// edge must not become evidence that two objects are unrelated.
     pub fn contains_path(&self, source: ObjectId, target: ObjectId) -> Result<bool, SagnirError> {
-        let source_index = self.node_index(source).ok_or(SagnirError::InvalidValue)?;
-        if self.node_index(target).is_none() {
-            return Err(SagnirError::InvalidValue);
-        }
+        let start = self.node_index(source).ok_or(SagnirError::InvalidValue)?;
+        let end = self.node_index(target).ok_or(SagnirError::InvalidValue)?;
+        let edges = self
+            .checked_edges()
+            .map_err(|_| SagnirError::InvalidValue)?;
 
         let mut stack = [0_usize; N];
         let mut queued = [false; N];
-        let mut seen = [false; N];
         let mut depth = 1;
-        stack[0] = source_index;
-        queued[source_index] = true;
-
+        stack[0] = start;
+        queued[start] = true;
         while depth > 0 {
             depth -= 1;
             let index = stack[depth];
-            if seen[index] {
-                continue;
-            }
-            seen[index] = true;
-
-            let Some(source_id) = self.entry_id(index) else {
-                continue;
-            };
-            if source_id == target {
+            if index == end {
                 return Ok(true);
             }
-
-            let mut reference_index = 0;
-            while reference_index < self.reference_len {
-                if let Some(reference) = self.references[reference_index]
-                    && reference.source() == source_id
-                    && let Some(target_index) = self.node_index(reference.target())
-                    && !seen[target_index]
-                    && !queued[target_index]
-                    && depth < N
-                {
-                    stack[depth] = target_index;
-                    queued[target_index] = true;
+            for &(from, to) in &edges[..self.reference_len] {
+                let next = usize::from(to);
+                if usize::from(from) == index && !queued[next] {
+                    // A node is queued at most once, including in a diamond.
+                    stack[depth] = next;
+                    queued[next] = true;
                     depth += 1;
                 }
-                reference_index += 1;
             }
         }
-
         Ok(false)
     }
 
     fn node_index(&self, id: ObjectId) -> Option<usize> {
-        let mut index = 0;
-        while index < self.entry_len {
-            if let Some(entry) = self.entries[index]
-                && entry.id() == id
-            {
-                return Some(index);
-            }
-            index += 1;
-        }
-        None
+        self.entries[..self.entry_len]
+            .iter()
+            .position(|entry| entry.is_some_and(|entry| entry.id() == id))
     }
 
-    fn visit(&self, index: usize, states: &mut [VisitState; N]) -> Result<(), VisitError> {
-        match states[index] {
-            VisitState::Visiting => {
-                let id = self.entry_id(index).ok_or(VisitError::InvalidEntry)?;
-                return Err(VisitError::Cycle(id));
-            }
-            VisitState::Done => return Ok(()),
-            VisitState::Unseen => {}
+    // Resolve fixed-size IDs once. Traversal then compares compact indexes
+    // instead of repeatedly comparing every digest for each visited node.
+    fn checked_edges(&self) -> Result<[(u8, u8); R], ObjectGraphReport> {
+        let mut edges = [(0_u8, 0_u8); R];
+        for (index, edge) in edges.iter_mut().enumerate().take(self.reference_len) {
+            let reference = self.references[index].ok_or(ObjectGraphReport::InvalidEntry)?;
+            let source = self
+                .node_index(reference.source())
+                .ok_or(ObjectGraphReport::InvalidEntry)?;
+            let target = self
+                .node_index(reference.target())
+                .ok_or(ObjectGraphReport::MissingReference(reference))?;
+            *edge = (
+                u8::try_from(source).map_err(|_| ObjectGraphReport::InvalidEntry)?,
+                u8::try_from(target).map_err(|_| ObjectGraphReport::InvalidEntry)?,
+            );
         }
 
-        if self.entry_id(index).is_none() {
-            return Err(VisitError::InvalidEntry);
-        }
+        let mut states = [VisitState::Unseen; N];
         let mut stack = [(0_usize, 0_usize); N];
-        let mut depth = 1;
-        stack[0] = (index, 0);
-        states[index] = VisitState::Visiting;
-
-        while depth > 0 {
-            let frame_index = depth - 1;
-            let (node_index, mut reference_index) = stack[frame_index];
-            let source = self.entry_id(node_index).ok_or(VisitError::InvalidEntry)?;
-            let mut advanced = false;
-
-            while reference_index < self.reference_len {
-                stack[frame_index].1 = reference_index + 1;
-                if let Some(reference) = self.references[reference_index]
-                    && reference.source() == source
-                    && let Some(target_index) = self.node_index(reference.target())
-                {
-                    match states[target_index] {
-                        VisitState::Visiting => {
-                            let id = self
-                                .entry_id(target_index)
-                                .ok_or(VisitError::InvalidEntry)?;
-                            return Err(VisitError::Cycle(id));
-                        }
-                        VisitState::Done => {}
-                        VisitState::Unseen => {
-                            if depth >= N {
-                                return Err(VisitError::InvalidEntry);
-                            }
-                            states[target_index] = VisitState::Visiting;
-                            stack[depth] = (target_index, 0);
-                            depth += 1;
-                            advanced = true;
-                            break;
-                        }
+        for start in 0..self.entry_len {
+            if states[start] == VisitState::Done {
+                continue;
+            }
+            states[start] = VisitState::Visiting;
+            stack[0] = (start, 0);
+            let mut depth = 1;
+            while depth > 0 {
+                let (node, cursor) = &mut stack[depth - 1];
+                let Some(&(from, to)) = edges[..self.reference_len].get(*cursor) else {
+                    states[*node] = VisitState::Done;
+                    depth -= 1;
+                    continue;
+                };
+                *cursor += 1;
+                if usize::from(from) != *node {
+                    continue;
+                }
+                let next = usize::from(to);
+                match states[next] {
+                    VisitState::Done => {}
+                    VisitState::Visiting => {
+                        let id = self.entry_id(next).ok_or(ObjectGraphReport::InvalidEntry)?;
+                        return Err(ObjectGraphReport::Cycle(id));
+                    }
+                    VisitState::Unseen => {
+                        let frame = stack
+                            .get_mut(depth)
+                            .ok_or(ObjectGraphReport::InvalidEntry)?;
+                        *frame = (next, 0);
+                        states[next] = VisitState::Visiting;
+                        depth += 1;
                     }
                 }
-                reference_index += 1;
-            }
-
-            if !advanced {
-                states[node_index] = VisitState::Done;
-                depth -= 1;
             }
         }
-
-        Ok(())
+        Ok(edges)
     }
 
     fn entry_id(&self, index: usize) -> Option<ObjectId> {

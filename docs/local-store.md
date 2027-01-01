@@ -108,7 +108,10 @@ subset: root `format` and `profile` fields plus one `[verification]` table.
 Unknown tables, unknown fields, duplicate fields, escaped strings, invalid
 units, oversized files, and out-of-range values fail closed. This keeps the
 `no_std` parser allocation-free and makes the persisted representation
-deterministic.
+deterministic. Metadata assignments allow spaces and tabs around fields and
+LF or CRLF line endings. Unicode whitespace, bare carriage returns and leading
+zeroes in decimal numbers are rejected. Canonical writers measure the entire
+record before writing, leaving short output buffers unchanged.
 
 The configured profile and verification mode are metadata only in v0.10.0.
 Live chunked, lazy-cone, and full-world execution is introduced by the later

@@ -82,11 +82,21 @@ impl ObjectHeader {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct ParsedObjectHeader<'a> {
     pub header: ObjectHeader,
     pub body: &'a [u8],
     pub rest: &'a [u8],
+}
+
+impl core::fmt::Debug for ParsedObjectHeader<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ParsedObjectHeader")
+            .field("header", &self.header)
+            .field("body", &"[redacted]")
+            .field("rest", &"[redacted]")
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -156,6 +166,9 @@ pub fn parse_object_header(input: &[u8]) -> Result<ParsedObjectHeader<'_>, Sagni
 }
 
 pub fn write_object_header(out: &mut [u8], header: ObjectHeader) -> Result<&mut [u8], SagnirError> {
+    if out.len() < HEADER_LEN {
+        return Err(SagnirError::BufferTooSmall);
+    }
     let out = sagnir_codec::write_bytes(out, &OBJECT_HEADER_MAGIC)?;
     let out = sagnir_codec::write_u16(out, object_type_raw(header.object_type()))?;
     let out = sagnir_codec::write_u16(out, header.format_version().get())?;
@@ -218,6 +231,34 @@ mod tests {
             parse_object_header(&bytes[..HEADER_LEN - 1]),
             Err(SagnirError::BufferTooSmall)
         );
+    }
+
+    #[test]
+    fn header_write_never_publishes_partial_fields() -> Result<(), SagnirError> {
+        let header =
+            ObjectHeader::new(ObjectType::Blob, FORMAT_VERSION, 3, ObjectHeaderFlags::NONE)?;
+        for len in 0..HEADER_LEN {
+            let mut out = [0xa5; HEADER_LEN];
+            assert_eq!(
+                write_object_header(&mut out[..len], header),
+                Err(SagnirError::BufferTooSmall)
+            );
+            assert_eq!(out, [0xa5; HEADER_LEN]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn parsed_header_debug_omits_body_and_remaining_input() -> Result<(), SagnirError> {
+        extern crate std;
+        let mut bytes = [0_u8; HEADER_LEN + 4];
+        bytes[..HEADER_LEN].copy_from_slice(&valid_header_bytes());
+        bytes[HEADER_LEN..].copy_from_slice(&[211, 212, 213, 214]);
+        let debug = std::format!("{:?}", parse_object_header(&bytes)?);
+        assert_eq!(debug.matches("[redacted]").count(), 2);
+        assert!(!debug.contains("211"));
+        assert!(!debug.contains("214"));
+        Ok(())
     }
 
     #[test]

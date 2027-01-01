@@ -158,3 +158,51 @@ fn writer_rejects_small_buffers_and_invalid_constructed_values() {
         Err(StoreMetadataError::ValueOutOfRange)
     );
 }
+
+#[test]
+fn metadata_spacing_and_decimal_rules_are_unambiguous() {
+    let plain =
+        "format = 1\nprofile = \"solo\"\n[verification]\nmode = \"full-world\"\nparallelism = 1\n";
+    let windows = plain.replace(" = ", "\t=\t").replace('\n', "\r\n");
+    assert!(parse_config_toml(plain).is_ok());
+    assert_eq!(parse_config_toml(&windows), parse_config_toml(plain));
+    for whitespace in ["\u{a0}", "\u{2028}", "\u{b}", "\u{c}", "\r"] {
+        assert!(parse_config_toml(&format!("{whitespace}{plain}")).is_err());
+        assert!(parse_config_toml(&plain.replace(" = ", &format!("{whitespace}="))).is_err());
+    }
+    for field in ["format", "parallelism"] {
+        assert!(
+            parse_config_toml(&plain.replace(&format!("{field} = 1"), &format!("{field} = 01")))
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn largest_fields_round_trip_without_partial_writes() -> Result<(), StoreMetadataError> {
+    let config = RealmConfig {
+        profile: Profile::Regulated,
+        verification: VerificationConfig {
+            mode: VerificationMode::BoundedBatch,
+            memory_budget: Some(MemoryBudget::new(MEMORY_BUDGET_MAX - 1)?),
+            parallelism: Some(PARALLELISM_MAX),
+            max_entries: Some(u32::MAX),
+            max_refs: Some(u32::MAX),
+        },
+    };
+    let mut out = [0xa5; CONFIG_FILE_MAX];
+    let needed = write_config_toml(config, &mut out)?;
+    let text =
+        core::str::from_utf8(&out[..needed]).map_err(|_| StoreMetadataError::InvalidValue)?;
+    assert_eq!(parse_config_toml(text), Ok(config));
+    assert!(out[needed..].iter().all(|b| *b == 0xa5));
+    for len in 0..needed {
+        let mut short = [0xa5; CONFIG_FILE_MAX];
+        assert_eq!(
+            write_config_toml(config, &mut short[..len]),
+            Err(StoreMetadataError::BufferTooSmall)
+        );
+        assert_eq!(short, [0xa5; CONFIG_FILE_MAX]);
+    }
+    Ok(())
+}

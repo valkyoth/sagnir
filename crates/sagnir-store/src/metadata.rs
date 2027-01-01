@@ -31,12 +31,23 @@ impl core::fmt::Display for StoreMetadataError {
     }
 }
 
+pub(crate) fn lines(input: &str) -> impl Iterator<Item = &str> {
+    input
+        .lines()
+        .map(trim_horizontal)
+        .filter(|line| !line.is_empty())
+}
+
+fn trim_horizontal(value: &str) -> &str {
+    value.trim_matches([' ', '\t'])
+}
+
 pub(crate) fn assignment(line: &str) -> Result<(&str, &str), StoreMetadataError> {
     let Some((key, value)) = line.split_once('=') else {
         return Err(StoreMetadataError::MalformedLine);
     };
-    let key = key.trim();
-    let value = value.trim();
+    let key = trim_horizontal(key);
+    let value = trim_horizontal(value);
     if key.is_empty() || value.is_empty() || value.contains('=') {
         return Err(StoreMetadataError::MalformedLine);
     }
@@ -57,7 +68,10 @@ pub(crate) fn quoted(value: &str) -> Result<&str, StoreMetadataError> {
 }
 
 pub(crate) fn decimal(value: &str) -> Result<u64, StoreMetadataError> {
-    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+    if value.is_empty()
+        || (value.len() > 1 && value.starts_with('0'))
+        || !value.bytes().all(|byte| byte.is_ascii_digit())
+    {
         return Err(StoreMetadataError::InvalidValue);
     }
     value
@@ -73,13 +87,31 @@ pub(crate) fn set_once<T>(slot: &mut Option<T>, value: T) -> Result<(), StoreMet
 }
 
 pub(crate) struct MetadataWriter<'a> {
-    output: &'a mut [u8],
+    output: Option<&'a mut [u8]>,
     len: usize,
 }
 
-impl<'a> MetadataWriter<'a> {
-    pub(crate) const fn new(output: &'a mut [u8]) -> Self {
-        Self { output, len: 0 }
+impl MetadataWriter<'_> {
+    // Measure with the same encoder so short buffers stay untouched without
+    // requiring another file-sized allocation on the caller's stack.
+    pub(crate) fn encode(
+        output: &mut [u8],
+        emit: impl Fn(&mut MetadataWriter<'_>) -> Result<(), StoreMetadataError>,
+    ) -> Result<usize, StoreMetadataError> {
+        let mut size = MetadataWriter {
+            output: None,
+            len: 0,
+        };
+        emit(&mut size)?;
+        if size.len > output.len() {
+            return Err(StoreMetadataError::BufferTooSmall);
+        }
+        let mut writer = MetadataWriter {
+            output: Some(output),
+            len: 0,
+        };
+        emit(&mut writer)?;
+        Ok(writer.len)
     }
 
     pub(crate) fn push(&mut self, value: &str) -> Result<(), StoreMetadataError> {
@@ -87,11 +119,12 @@ impl<'a> MetadataWriter<'a> {
             .len
             .checked_add(value.len())
             .ok_or(StoreMetadataError::BufferTooSmall)?;
-        let destination = self
-            .output
-            .get_mut(self.len..end)
-            .ok_or(StoreMetadataError::BufferTooSmall)?;
-        destination.copy_from_slice(value.as_bytes());
+        if let Some(output) = &mut self.output {
+            let destination = output
+                .get_mut(self.len..end)
+                .ok_or(StoreMetadataError::BufferTooSmall)?;
+            destination.copy_from_slice(value.as_bytes());
+        }
         self.len = end;
         Ok(())
     }
@@ -112,9 +145,5 @@ impl<'a> MetadataWriter<'a> {
         let text =
             core::str::from_utf8(&digits[index..]).map_err(|_| StoreMetadataError::InvalidValue)?;
         self.push(text)
-    }
-
-    pub(crate) const fn len(&self) -> usize {
-        self.len
     }
 }

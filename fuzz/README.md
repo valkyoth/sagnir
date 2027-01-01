@@ -1,24 +1,21 @@
 # Sagnir Fuzz Targets
 
-Status: active target
+Status: active targets
 
 This directory contains Sagnir parser fuzz targets.
 
-The v0.6.0 object-header target is:
-
-```text
-fuzz/fuzz_targets/object_header_parse.rs
-```
-
-Run it with:
+Use `cargo +nightly fuzz list` for the current targets. For example, run
+bounded campaigns for object framing, paths and local metadata with:
 
 ```sh
-cargo fuzz run object_header_parse
+cargo +nightly fuzz run object_header_parse -- -runs=10000
+cargo +nightly fuzz run worktree_path_classify -- -runs=10000
+cargo +nightly fuzz run store_metadata -- -runs=10000 -max_len=2049
 ```
 
 The fuzz package is intentionally separate from the stable Rust workspace so
-normal release gates do not require nightly tooling. Parser release gates still
-validate the target path and unit tests; fuzz campaigns are pentest and
+normal release gates do not require nightly tooling. The local and CI checks
+compile every target and audit both lockfiles. Fuzz campaigns are pentest and
 hardening evidence until a dedicated fuzz CI budget is admitted.
 
 Check the standalone dependency graph with:

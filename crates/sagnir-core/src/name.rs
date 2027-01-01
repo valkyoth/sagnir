@@ -88,7 +88,9 @@ pub fn is_windows_reserved_name(segment: &str) -> bool {
 
 fn is_windows_reserved_numbered_device(stem: &str, prefix: &str) -> bool {
     let bytes = stem.as_bytes();
-    bytes.len() == 4 && stem[..3].eq_ignore_ascii_case(prefix) && matches!(bytes[3], b'1'..=b'9')
+    bytes.len() == 4
+        && bytes[..3].eq_ignore_ascii_case(prefix.as_bytes())
+        && matches!(bytes[3], b'1'..=b'9')
 }
 
 #[cfg(test)]
@@ -215,5 +217,13 @@ mod tests {
         assert!(!is_windows_reserved_name("COM0"));
         assert!(!is_windows_reserved_name("COM10"));
         assert!(!is_windows_reserved_name("config"));
+    }
+
+    #[test]
+    fn windows_device_check_handles_utf8_across_the_prefix_boundary() {
+        for name in ["ab\u{e9}", "a\u{20ac}.txt", "\u{1f600}", "\u{e9}\u{e9}"] {
+            assert!(!is_windows_reserved_name(name));
+            assert!(!has_windows_path_alias(name));
+        }
     }
 }

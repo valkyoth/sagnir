@@ -95,7 +95,11 @@ membership is not exposed.
 Object graph verification before disk persistence is in-memory and
 fixed-capacity. Each graph entry is an `ObjectId`, and each reference binds the
 source ID, target ID, and expected target object kind. Graph verification fails
-closed on missing targets and cycles. Blob objects are leaf data and must not
+closed on missing targets and cycles. A path query rejects an incomplete or
+cyclic batch, including when both endpoints are present. Only a structurally
+complete batch may return `false`. This is not a proof of absence beyond that
+batch, nor does it verify object bodies, hashes or signatures.
+Blob objects are leaf data and must not
 act as reference sources. The admitted v0.8.0 traversal path is iterative, not
 recursive. Production callers should stay at or below
 `OBJECT_GRAPH_ENTRIES_MAX` entries and `OBJECT_GRAPH_REFS_MAX` references unless
@@ -113,6 +117,10 @@ equivalent bounded API that validates the declared length against a
 caller-provided maximum before returning a payload slice. Malicious object and
 bundle input must never be able to request allocation from an unchecked length
 prefix.
+
+Byte-string and header encoders check the complete output length before
+writing. Parser diagnostics must not print object body bytes or the unparsed
+tail, which can include unrelated objects.
 
 In sealed private mode, public plaintext hashes must not be used as externally
 visible storage identifiers.

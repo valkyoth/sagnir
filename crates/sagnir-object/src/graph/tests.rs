@@ -38,6 +38,16 @@ fn graph_reports_exact_missing_reference() {
         Ok(())
     );
 
+    let other = id(ObjectType::Tree, 3);
+    assert_eq!(graph.insert_entry(ObjectGraphEntry::new(other)), Ok(()));
+    assert_eq!(
+        graph.contains_path(tree, other),
+        Err(SagnirError::InvalidValue)
+    );
+    assert_eq!(
+        graph.contains_path(tree, tree),
+        Err(SagnirError::InvalidValue)
+    );
     assert_eq!(
         graph.verify(),
         ObjectGraphReport::MissingReference(ObjectReference {
@@ -94,6 +104,92 @@ fn graph_reports_cycle() {
     );
 
     assert_eq!(graph.verify(), ObjectGraphReport::Cycle(left));
+    assert_eq!(
+        graph.contains_path(left, right),
+        Err(SagnirError::InvalidValue)
+    );
+}
+
+#[test]
+fn all_three_node_graphs_match_transitive_closure() -> Result<(), SagnirError> {
+    let nodes = [
+        id(ObjectType::Tree, 0),
+        id(ObjectType::Tree, 1),
+        id(ObjectType::Tree, 2),
+    ];
+    for edges in 0..(1 << 9) {
+        let mut graph = ObjectGraph::<3, 9>::new();
+        let mut paths = [[false; 3]; 3];
+        for node in nodes {
+            graph.insert_entry(ObjectGraphEntry::new(node))?;
+        }
+        for (i, &source) in nodes.iter().enumerate() {
+            for (j, &target) in nodes.iter().enumerate() {
+                if edges & (1 << (3 * i + j)) != 0 {
+                    graph.insert_reference(ObjectReference::new(
+                        source,
+                        target,
+                        ObjectType::Tree,
+                    )?)?;
+                    paths[i][j] = true;
+                }
+            }
+        }
+        for k in 0..3 {
+            for i in 0..3 {
+                for j in 0..3 {
+                    paths[i][j] |= paths[i][k] && paths[k][j];
+                }
+            }
+        }
+        let cyclic = (0..3).any(|i| paths[i][i]);
+        assert_eq!(
+            matches!(graph.verify(), ObjectGraphReport::Cycle(_)),
+            cyclic
+        );
+        for (i, &source) in nodes.iter().enumerate() {
+            for (j, &target) in nodes.iter().enumerate() {
+                let expected = if cyclic {
+                    Err(SagnirError::InvalidValue)
+                } else {
+                    Ok(i == j || paths[i][j])
+                };
+                assert_eq!(
+                    graph.contains_path(source, target),
+                    expected,
+                    "{edges} {i} {j}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn traversal_supports_every_admitted_slot_and_parallel_edges() -> Result<(), SagnirError> {
+    let mut graph = ObjectGraph::<OBJECT_GRAPH_ENTRIES_MAX, OBJECT_GRAPH_REFS_MAX>::new();
+    for i in 0..=u8::MAX {
+        let node = id(ObjectType::Tree, i);
+        graph.insert_entry(ObjectGraphEntry::new(node))?;
+        if i > 0 {
+            let edge = ObjectReference::new(id(ObjectType::Tree, i - 1), node, ObjectType::Tree)?;
+            graph.insert_reference(edge)?;
+            graph.insert_reference(edge)?;
+        }
+    }
+    let start = id(ObjectType::Tree, 0);
+    let end = id(ObjectType::Tree, u8::MAX);
+    let edge = ObjectReference::new(start, end, ObjectType::Tree)?;
+    graph.insert_reference(edge)?;
+    graph.insert_reference(edge)?;
+    assert_eq!(graph.reference_len(), OBJECT_GRAPH_REFS_MAX);
+    assert_eq!(graph.contains_path(start, end), Ok(true));
+    assert_eq!(graph.contains_path(end, start), Ok(false));
+    assert_eq!(
+        ObjectGraph::<0, 0>::new().contains_path(start, end),
+        Err(SagnirError::InvalidValue)
+    );
+    Ok(())
 }
 
 #[test]

@@ -125,14 +125,12 @@ pub fn parse_config_toml(input: &str) -> Result<RealmConfig, StoreMetadataError>
     }
 
     let mut fields = ConfigFields::default();
-    let mut in_verification = false;
     let mut saw_verification = false;
-    for line in input.lines().map(str::trim).filter(|line| !line.is_empty()) {
+    for line in crate::metadata::lines(input) {
         if line == "[verification]" {
             if saw_verification {
                 return Err(StoreMetadataError::DuplicateField);
             }
-            in_verification = true;
             saw_verification = true;
             continue;
         }
@@ -140,7 +138,7 @@ pub fn parse_config_toml(input: &str) -> Result<RealmConfig, StoreMetadataError>
             return Err(StoreMetadataError::UnknownField);
         }
         let (key, value) = assignment(line)?;
-        if in_verification {
+        if saw_verification {
             fields.set_verification(key, value)?;
         } else {
             fields.set_root(key, value)?;
@@ -154,7 +152,13 @@ pub fn write_config_toml(
     output: &mut [u8],
 ) -> Result<usize, StoreMetadataError> {
     validate_config(config)?;
-    let mut writer = MetadataWriter::new(output);
+    MetadataWriter::encode(output, |writer| encode_config(config, writer))
+}
+
+fn encode_config(
+    config: RealmConfig,
+    writer: &mut MetadataWriter<'_>,
+) -> Result<(), StoreMetadataError> {
     writer.push("format = 1\nprofile = \"")?;
     writer.push(config.profile.as_str())?;
     writer.push("\"\n\n[verification]\nmode = \"")?;
@@ -162,25 +166,24 @@ pub fn write_config_toml(
     writer.push("\"\n")?;
     if let Some(memory) = config.verification.memory_budget {
         writer.push("memory_budget = \"")?;
-        write_memory_budget(memory, &mut writer)?;
+        write_memory_budget(memory, writer)?;
         writer.push("\"\n")?;
     }
     write_optional_number(
         "parallelism",
         config.verification.parallelism.map(u64::from),
-        &mut writer,
+        writer,
     )?;
     write_optional_number(
         "max_entries",
         config.verification.max_entries.map(u64::from),
-        &mut writer,
+        writer,
     )?;
     write_optional_number(
         "max_refs",
         config.verification.max_refs.map(u64::from),
-        &mut writer,
-    )?;
-    Ok(writer.len())
+        writer,
+    )
 }
 
 #[derive(Default)]

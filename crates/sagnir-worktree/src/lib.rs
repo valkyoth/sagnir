@@ -148,6 +148,14 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_utf8_is_rejected_without_slicing_characters() {
+        for path in ["a\u{20ac}", "src/ab\u{e9}.rs", "\u{1f600}/file"] {
+            assert_eq!(classify_relative_path(path), PathClass::Invalid);
+            assert!(WorktreePath::new(path).is_err());
+        }
+    }
+
+    #[test]
     fn trailing_dot_aliases_are_invalid() {
         assert_eq!(classify_relative_path("file."), PathClass::Invalid);
         assert_eq!(classify_relative_path("src/file."), PathClass::Invalid);
