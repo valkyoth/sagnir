@@ -1,3 +1,4 @@
+use super::EmptyLayout;
 use sagnir_store::{CONFIG_FILE, INIT_LOCK_FILE, REALM_FILE};
 use sagnir_store::{FORMAT_FILE, FORMAT_TEMP_FILE};
 use std::fs;
@@ -10,13 +11,68 @@ mod temp_root;
 pub(crate) use temp_root::TempRoot;
 
 #[test]
+fn completed_or_aborted_init_unlocks_even_when_a_duplicate_is_live() -> io::Result<()> {
+    for completed in [false, true] {
+        let root = TempRoot::new("dup-lock")?;
+        let mut first = super::SecureStore::open(root.path())?;
+        let mut guard = super::InitLock::acquire(&mut first)?;
+        let duplicate = guard.file.try_clone()?;
+        let mut next = super::SecureStore::open(root.path())?;
+        assert!(matches!(super::InitLock::acquire(&mut next), Err(e)
+            if e.kind() == io::ErrorKind::AlreadyExists));
+        if completed {
+            guard.release()?;
+        }
+        drop(guard);
+        let _next_guard = super::InitLock::acquire(&mut next)?;
+        drop(duplicate);
+        assert!(super::InitLock::acquire(&mut first).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn identity_setup_failure_leaves_a_fresh_store_retryable() -> io::Result<()> {
+    let fixture = TempRoot::new("entropy-unavailable")?;
+    let root = fixture.path();
+    let mut store = super::SecureStore::open(root)?;
+    let failure = || Err(io::Error::other("entropy unavailable"));
+    let mode = super::InitMode::Standard;
+    assert!(super::create_store_layout(&mut store, mode, failure).is_err());
+    for path in [FORMAT_FILE, REALM_FILE, CONFIG_FILE] {
+        assert!(!root.join(path).exists());
+    }
+    store.check_empty_layout(EmptyLayout::Fresh)?;
+    assert_eq!(super::initialize(root)?.0, super::StoreInitStatus::Created);
+    let mut existing = super::SecureStore::open(root)?;
+    assert_eq!(
+        super::create_store_layout(&mut existing, mode, failure)?,
+        super::StoreInitStatus::AlreadyInitialized
+    );
+    Ok(())
+}
+
+#[test]
+fn adoption_cannot_create_a_store_or_replace_an_existing_identity() -> io::Result<()> {
+    let fixture = TempRoot::new("adoption")?;
+    let root = fixture.path();
+    assert!(super::adopt_empty_v0_9(root).is_err());
+    assert!(!root.join(sagnir_store::STORE_DIR).exists());
+    super::initialize(root)?;
+    let realm = fs::read(root.join(REALM_FILE))?;
+    assert!(super::adopt_empty_v0_9(root).is_err());
+    assert_eq!(fs::read(root.join(REALM_FILE))?, realm);
+    Ok(())
+}
+
+#[test]
 fn each_directory_must_survive_publication_and_sync() -> io::Result<()> {
     for path in sagnir_store::REQUIRED_DIRS {
         let root = TempRoot::new("held-child")?;
         let store = super::SecureStore::open(root.path())?;
         let child = root.path().join(path);
         let saved = root.path().join("original");
-        let result = store.with_required_directories(|| {
+        let result = store.with_prepared_layout(|| {
             store.finish_initialization()?;
             fs::rename(&child, &saved)?;
             fs::create_dir(&child)?;
@@ -35,7 +91,7 @@ fn symlink_back_to_the_original_child_is_not_a_valid_attachment() -> io::Result<
     let store = super::SecureStore::open(root.path())?;
     let child = root.path().join(".saga/objects");
     let saved = root.path().join("original");
-    let result = store.with_required_directories(|| {
+    let result = store.with_prepared_layout(|| {
         fs::rename(&child, &saved)?;
         std::os::unix::fs::symlink(&saved, &child)
     });
@@ -52,9 +108,8 @@ fn permission_changes_during_publication_block_success() -> io::Result<()> {
         let _lock = super::InitLock::acquire(&mut store)?;
         let entry = root.path().join(path);
         let mode = if path == INIT_LOCK_FILE { 0o620 } else { 0o750 };
-        let result = store.with_required_directories(|| {
-            fs::set_permissions(&entry, fs::Permissions::from_mode(mode))
-        });
+        let result = store
+            .with_prepared_layout(|| fs::set_permissions(&entry, fs::Permissions::from_mode(mode)));
         assert_eq!(fs::metadata(entry)?.permissions().mode() & 0o777, mode);
         assert!(result.is_err());
     }
@@ -65,12 +120,14 @@ fn permission_changes_during_publication_block_success() -> io::Result<()> {
 fn empty_layout_rescan_observes_new_payload() -> io::Result<()> {
     let root = TempRoot::new("rescan")?;
     let store = super::SecureStore::open(root.path())?;
-    store.require_empty_layout()?;
-    store.with_required_directories(|| {
-        store.require_empty_layout()?;
+    store.check_empty_layout(EmptyLayout::Fresh)?;
+    store.with_prepared_layout(|| {
+        store.check_empty_layout(EmptyLayout::Complete)?;
         fs::write(root.path().join(".saga/objects/data"), b"keep")?;
-        assert!(matches!(store.require_empty_layout(), Err(e)
-            if e.kind() == io::ErrorKind::InvalidData));
+        assert!(
+            matches!(store.check_empty_layout(EmptyLayout::Complete), Err(e)
+            if e.kind() == io::ErrorKind::InvalidData)
+        );
         Ok(())
     })
 }
@@ -182,6 +239,7 @@ fn missing_pair_does_not_reidentify_a_populated_store() -> io::Result<()> {
         fs::remove_file(root.path().join(CONFIG_FILE))?;
         fs::write(root.path().join(payload), b"preserve")?;
         assert!(super::initialize(root.path()).is_err());
+        assert!(super::adopt_empty_v0_9(root.path()).is_err());
         assert!(!root.path().join(REALM_FILE).exists());
         assert!(!root.path().join(CONFIG_FILE).exists());
         assert_eq!(fs::read(root.path().join(payload))?, b"preserve");

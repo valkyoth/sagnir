@@ -9,6 +9,7 @@ use rustix::fs::{
 };
 use rustix::process::geteuid;
 
+use crate::InitMode;
 use sagnir_store::{INIT_LOCK_FILE, STORE_DIR};
 
 mod layout;
@@ -33,7 +34,7 @@ struct FileId {
 }
 
 impl SecureStore {
-    pub(crate) fn open(path: &Path) -> io::Result<Self> {
+    pub(crate) fn open_for(path: &Path, mode: InitMode) -> io::Result<Self> {
         crate::check_root_path(path)?;
         let root = openat(
             CWD,
@@ -41,20 +42,33 @@ impl SecureStore {
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
             Mode::empty(),
         )?;
-        Self::open_bound(root, path.canonicalize()?, geteuid().as_raw())
+        Self::open_bound(root, path.canonicalize()?, geteuid().as_raw(), mode)
     }
 
-    fn open_bound(root: OwnedFd, canonical_root: PathBuf, owner: u32) -> io::Result<Self> {
+    fn open_bound(
+        root: OwnedFd,
+        canonical_root: PathBuf,
+        owner: u32,
+        mode: InitMode,
+    ) -> io::Result<Self> {
         crate::check_root_path(&canonical_root)?;
         verify_owner(&root, owner, "Sagnir initialization root")?;
         let root_id = file_id(&root)?;
         verify_root_binding(&canonical_root, root_id)?;
-        match mkdirat(&root, STORE_DIR, OWNER_DIR) {
-            Ok(()) | Err(rustix::io::Errno::EXIST) => {}
-            Err(error) => return Err(error.into()),
+        if mode == InitMode::Standard {
+            match mkdirat(&root, STORE_DIR, OWNER_DIR) {
+                Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+                Err(error) => return Err(error.into()),
+            }
         }
 
-        let dir = open_directory(&root, STORE_DIR).map_err(|_| unsafe_directory_error())?;
+        let dir = open_directory(&root, STORE_DIR).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound && mode == InitMode::AdoptEmptyV09 {
+                io::Error::new(io::ErrorKind::NotFound, "no existing Sagnir store to adopt")
+            } else {
+                unsafe_directory_error()
+            }
+        })?;
         verify_owner(&dir, owner, "Sagnir store")?;
         let store_id = file_id(&dir)?;
         fchmod(&dir, OWNER_DIR).map_err(io::Error::from)?;
@@ -320,7 +334,13 @@ mod tests {
         fs::create_dir(&other)?;
         let supplied = open_absolute_directory(&fixture.path().canonicalize()?)?;
         assert!(
-            SecureStore::open_bound(supplied, other.canonicalize()?, geteuid().as_raw()).is_err()
+            SecureStore::open_bound(
+                supplied,
+                other.canonicalize()?,
+                geteuid().as_raw(),
+                InitMode::Standard
+            )
+            .is_err()
         );
         assert!(!fixture.path().join(STORE_DIR).exists());
         assert!(!other.join(STORE_DIR).exists());
@@ -333,7 +353,7 @@ mod tests {
         let path = fixture.path().canonicalize()?;
         let supplied = open_absolute_directory(&path)?;
         let different_owner = fstat(&supplied)?.st_uid ^ 1;
-        let result = SecureStore::open_bound(supplied, path, different_owner);
+        let result = SecureStore::open_bound(supplied, path, different_owner, InitMode::Standard);
         assert!(matches!(result, Err(e) if e.kind() == io::ErrorKind::PermissionDenied));
         assert!(!fixture.path().join(STORE_DIR).exists());
         Ok(())

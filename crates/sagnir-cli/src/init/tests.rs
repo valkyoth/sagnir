@@ -97,7 +97,7 @@ fn init_is_idempotent() -> std::io::Result<()> {
 }
 
 #[test]
-fn init_upgrades_format_only_store_with_metadata() -> std::io::Result<()> {
+fn format_only_store_requires_explicit_one_time_adoption() -> std::io::Result<()> {
     let root = TempRoot::new("metadata-upgrade")?;
     create_dir(root.path().join(".saga"))?;
     write_file(
@@ -105,10 +105,43 @@ fn init_upgrades_format_only_store_with_metadata() -> std::io::Result<()> {
         FORMAT_FILE_CONTENT.as_bytes(),
     )?;
 
-    let output = crate::dispatch_at(["init"], root.path());
-
+    let refused = crate::dispatch_at(["init"], root.path());
+    assert_eq!(refused.code, 1);
+    assert!(refused.stderr.contains("trusted backup"));
+    for args in [
+        ["init", "--dry-run", "--adopt-empty-v0.9"],
+        ["init", "--adopt-empty-v0.9", "--dry-run"],
+        ["init", "--adopt-empty-v0.9", "extra"],
+    ] {
+        assert_eq!(crate::dispatch_at(args, root.path()).code, 2);
+    }
+    assert!(!root.path().join(REALM_FILE).exists());
+    assert!(!root.path().join(CONFIG_FILE).exists());
+    let adopt = || crate::dispatch_at(["init", "--adopt-empty-v0.9"], root.path());
+    for dir in sagnir::store::REQUIRED_DIRS {
+        assert_eq!(adopt().code, 1);
+        create_dir(root.path().join(dir))?;
+    }
+    for name in [FORMAT_TEMP_FILE, REALM_TEMP_FILE, CONFIG_TEMP_FILE] {
+        let path = root.path().join(name);
+        write_file(&path, b"preserve")?;
+        assert_eq!(adopt().code, 1);
+        assert_eq!(fs::read(&path)?, b"preserve");
+        fs::remove_file(path)?;
+    }
+    assert!(!root.path().join(REALM_FILE).exists());
+    assert!(!root.path().join(CONFIG_FILE).exists());
+    let output = adopt();
     assert_eq!(output.code, 0);
-    assert!(output.stdout.contains("Sagnir store already initialized"));
+    assert!(
+        output
+            .stdout
+            .contains("Assigned a new Sagnir realm identity")
+    );
+    let realm = fs::read(root.path().join(REALM_FILE))?;
+    assert_eq!(adopt().code, 1);
+    assert_eq!(crate::dispatch_at(["init"], root.path()).code, 0);
+    assert_eq!(fs::read(root.path().join(REALM_FILE))?, realm);
     assert_valid_metadata(root.path())
 }
 

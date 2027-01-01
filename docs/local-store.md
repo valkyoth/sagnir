@@ -100,17 +100,23 @@ Initialization:
   count against the held lock. After the final sync the format, realm ID and
   parsed configuration must still match the admitted values;
 - a newly created lock file records diagnostic PID metadata, but existing
-  content is never rewritten and does not determine ownership; closing the
-  process file handle releases the lock after normal exit or a crash;
+  content is never rewritten and does not determine ownership. Explicitly
+  [unlock](https://doc.rust-lang.org/stable/std/fs/struct.File.html#method.unlock)
+  after final validation, and attempt unlock on early returns. A concurrent
+  spawn may briefly hold a duplicate. On a crash, the operating system
+  releases the lock when the last descriptor for that open file is closed;
 - stale format, realm and config staging files may be removed on retry.
   Inspect all three before removing any. Keep the handles and recheck each
   identity, owner, link count, type, write permissions and size limit before
   unlinking. An unexpected entry stops the retry. Cleanup is not atomic across
   files, and a reserved staging name is not a safe place to keep a backup;
 - running init again against a valid layout is allowed;
-- running init against a valid, empty v0.9.0 format-only layout creates
-  metadata without changing the format marker. Unknown entries or data in a
-  required directory block identity creation;
+- ordinary init never assigns an identity to a format-only store or a
+  preexisting directory layout without metadata. A fresh setup obtains
+  randomness before creating required directories or publishing FORMAT.
+  An idempotent retry does not request new entropy;
+- only [explicit adoption](#empty-v09-stores) initializes a confirmed
+  empty v0.9.0 store without changing its format marker;
 - unexpected existing `.saga/FORMAT` content fails closed.
 
 Canonical default config:
@@ -139,6 +145,25 @@ Live chunked, lazy-cone, and full-world execution is introduced by the later
 local fsck release. Profile-to-policy enforcement is introduced by the later
 policy release. This release does not claim either path is active.
 
+## Empty v0.9 Stores
+
+Only if you independently know this is a project initialized with v0.9.0
+that **never had a realm identity**, back up the complete project, keep
+other writers stopped, and run:
+
+```text
+saga init --adopt-empty-v0.9
+```
+
+This assigns a **new** identity and the default configuration. It does not
+recover an identity, restore policy or prove the old software version. The
+shared store requires an existing valid FORMAT, all twelve empty required
+directories, no realm or config and no staging files or unknown entries.
+Normal lock and ownership checks still apply. The option cannot be combined
+with other arguments. A second adoption fails; use ordinary `saga init` to
+validate the result. The library exposes `adopt_empty_v0_9` separately;
+`sagad init` cannot opt in on behalf of an operator.
+
 ## Metadata Recovery
 
 `saga init` refuses one missing member of the realm/config pair, missing
@@ -147,11 +172,14 @@ between the two publications. Neither temporary files nor lock contents
 authorize repair. Directory setup, lock acquisition and publication are not
 a single all-or-nothing transaction.
 
-**Format 1 limitation:** if both metadata files are lost and no payload or
-unknown entries remain, the layout is indistinguishable from an empty v0.9
-store. Running init can assign a new identity. Do not use init for recovery.
-These checks do not protect against a malicious process with ongoing access as
-the same user, or prove that a well-formed file is authentic.
+**Format 1 limitation:** losing both metadata files can leave a layout
+indistinguishable from an empty v0.9 store. Ordinary initialization refuses
+it, even if FORMAT is also missing but required directories remain. Do not
+use adoption for recovery. If all traces of a previous layout are gone, no
+local check can distinguish loss from a new project. Even a failed init may
+restrict permissions or create the lock. These checks do not protect against
+a malicious process with ongoing access as the same user, or prove that a
+well-formed file is authentic.
 
 Until a dedicated repair command is implemented:
 

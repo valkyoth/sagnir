@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 pub(crate) struct SecureStore(PathBuf);
 
 impl SecureStore {
-    pub(crate) fn open(path: &Path) -> io::Result<Self> {
+    pub(crate) fn open_for(path: &Path, _: crate::InitMode) -> io::Result<Self> {
         crate::check_root_path(path)?;
         Err(unsupported())
     }
@@ -18,11 +18,11 @@ impl SecureStore {
         Err(unsupported())
     }
 
-    pub(crate) fn require_empty_layout(&self) -> io::Result<()> {
+    pub(crate) fn check_empty_layout(&self, _: crate::EmptyLayout) -> io::Result<()> {
         Err(unsupported())
     }
 
-    pub(crate) fn with_required_directories(
+    pub(crate) fn with_prepared_layout(
         &self,
         _: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
@@ -34,10 +34,6 @@ impl SecureStore {
     }
 
     pub(crate) fn open_existing_file(&self, _: &str, _: bool) -> io::Result<Option<fs::File>> {
-        Err(unsupported())
-    }
-
-    pub(crate) fn remove_stale_files(&self) -> io::Result<()> {
         Err(unsupported())
     }
 

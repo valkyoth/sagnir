@@ -763,8 +763,9 @@ Deliverables:
 - handle-relative directory and file operations;
 - Windows file-ID verification around metadata commits;
 - enforce the same create-only publication, held-lock identity, control-root
-  refusal, metadata pairing, empty-layout upgrade and post-sync revalidation
-  rules as Unix. Preflight every staging entry before cleanup and recheck
+  refusal, metadata pairing, explicit empty v0.9 adoption and post-sync
+  revalidation rules as Unix. Test all seven missing-metadata combinations.
+  Preflight every staging entry before cleanup and recheck
   file identity, type, ownership, access, link count and size at removal.
   An inability to guarantee these checks returns `Unsupported`;
 - owner and access-control admission policy;
@@ -820,6 +821,8 @@ Deliverables:
   1 cannot make this distinction after loss of both files. Before admitting
   any source data, define a crash-safe completion record bound to the initial
   realm and format, and require explicit recovery for ambiguous legacy layouts.
+  The pre-contract `saga init --adopt-empty-v0.9` is an explicit new-identity
+  operation only, never evidence of version, recovery or a general upgrader.
   A local marker alone cannot prove authenticity or rollback resistance.
   Test every publication/sync interruption and missing-file combination,
   including with old writers and nonempty directories;

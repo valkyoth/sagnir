@@ -2,7 +2,7 @@ use crate::{CliOutput, runtime_error, sanitize_for_display, unexpected_argument}
 use sagnir::store::{
     CONFIG_FILE, FORMAT_FILE, INIT_DIRECTORIES, INIT_LOCK_FILE, REALM_FILE, STORE_DIR,
 };
-use sagnir_store_fs::{StoreInitStatus, initialize};
+use sagnir_store_fs::{StoreInitStatus, adopt_empty_v0_9, initialize};
 use std::path::Path;
 
 pub(crate) fn init_command<I, S>(mut args: I, cwd: &Path) -> CliOutput
@@ -12,6 +12,18 @@ where
 {
     match args.next() {
         None => init_store(cwd),
+        Some(arg) if arg.as_ref() == "--adopt-empty-v0.9" => {
+            if let Some(extra) = args.next() {
+                return unexpected_argument("--adopt-empty-v0.9", extra.as_ref());
+            }
+            match adopt_empty_v0_9(cwd) {
+                Ok(root) => init_success(
+                    "Assigned a new Sagnir realm identity (explicit empty-store adoption)",
+                    &root,
+                ),
+                Err(error) => init_error(error),
+            }
+        }
         Some(arg) if arg.as_ref() == "--dry-run" => {
             if let Some(extra) = args.next() {
                 return unexpected_argument("--dry-run", extra.as_ref());
@@ -60,11 +72,15 @@ fn init_store(cwd: &Path) -> CliOutput {
         Ok((StoreInitStatus::AlreadyInitialized, root)) => {
             init_success("Sagnir store already initialized", &root)
         }
-        Err(error) => runtime_error(&format!(
-            "saga init failed: {}",
-            sanitize_for_display(&error.to_string())
-        )),
+        Err(error) => init_error(error),
     }
+}
+
+fn init_error(error: std::io::Error) -> CliOutput {
+    runtime_error(&format!(
+        "saga init failed: {}",
+        sanitize_for_display(&error.to_string())
+    ))
 }
 
 fn init_success(message: &str, cwd: &Path) -> CliOutput {

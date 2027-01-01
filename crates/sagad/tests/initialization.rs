@@ -14,16 +14,23 @@ fn daemon_init(root: &Path) -> io::Result<bool> {
 }
 
 fn callers(root: &Path) -> io::Result<[bool; 3]> {
-    Ok([
-        sagnir_store_fs::initialize(root).is_ok(),
-        sagnir_cli::dispatch_at(["init"], root).code == 0,
-        daemon_init(root)?,
-    ])
+    let result = sagnir_store_fs::initialize(root);
+    let cli = sagnir_cli::dispatch_at(["init"], root);
+    let daemon = daemon_init(root)?;
+    let outcomes = [result.is_ok(), cli.code == 0, daemon];
+    if outcomes.iter().any(|&value| value != outcomes[0]) {
+        eprintln!(
+            "library: {:?}, CLI: {}, daemon: {daemon}",
+            result.err(),
+            cli.stderr
+        );
+    }
+    Ok(outcomes)
 }
 
 #[cfg(unix)]
 #[test]
-fn no_frontend_repairs_or_replaces_one_missing_metadata_file() -> io::Result<()> {
+fn no_frontend_reidentifies_an_existing_store_on_metadata_loss() -> io::Result<()> {
     use sagnir::store::{CONFIG_FILE, FORMAT_FILE, REALM_FILE};
     let fixture = TempRoot::new("partial")?;
     let root = fixture.path();
@@ -31,13 +38,26 @@ fn no_frontend_repairs_or_replaces_one_missing_metadata_file() -> io::Result<()>
     let config = fs::read_to_string(root.join(CONFIG_FILE))?.replace("standard", "regulated");
     fs::write(root.join(CONFIG_FILE), &config)?;
     let realm = fs::read(root.join(REALM_FILE))?;
-    for file in [FORMAT_FILE, REALM_FILE, CONFIG_FILE] {
-        let path = root.join(file);
-        let backup = root.join("original");
-        fs::rename(&path, &backup)?;
+    let files = [FORMAT_FILE, REALM_FILE, CONFIG_FILE];
+    for mask in 1..(1 << files.len()) {
+        let mut removed = Vec::new();
+        for (index, file) in files.iter().enumerate() {
+            if mask & (1 << index) != 0 {
+                let path = root.join(file);
+                let backup = root.join(format!("original-{index}"));
+                fs::rename(&path, &backup)?;
+                removed.push((path, backup));
+            }
+        }
         assert_eq!(callers(root)?, [false; 3]);
-        assert!(!path.exists());
-        fs::rename(backup, path)?;
+        // Only a valid FORMAT without either file could be an empty v0.9.
+        if mask != 0b110 {
+            assert!(sagnir_store_fs::adopt_empty_v0_9(root).is_err());
+        }
+        for (path, backup) in removed {
+            assert!(!path.exists());
+            fs::rename(backup, path)?;
+        }
         assert_eq!(fs::read(root.join(REALM_FILE))?, realm);
         assert_eq!(fs::read_to_string(root.join(CONFIG_FILE))?, config);
         assert_eq!(callers(root)?, [true; 3]);
@@ -52,13 +72,26 @@ fn shared_initialization_boundary() -> io::Result<()> {
     #[cfg(unix)]
     {
         use sagnir::store::{CONFIG_FILE, FORMAT_TEMP_FILE, INIT_LOCK_FILE, REALM_FILE};
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         assert!(daemon_init(root)?);
         let realm = fs::read(root.join(REALM_FILE))?;
         let lock = fs::File::open(root.join(INIT_LOCK_FILE))?;
         lock.lock()?;
         assert_eq!(callers(root)?, [false; 3]);
+        lock.unlock()?;
         drop(lock);
-        fs::write(root.join(FORMAT_TEMP_FILE), b"incomplete")?;
+        let staging = root.join(FORMAT_TEMP_FILE);
+        fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&staging)?
+            .write_all(b"incomplete")?;
+        fs::set_permissions(&staging, fs::Permissions::from_mode(0o620))?;
+        assert_eq!(callers(root)?, [false; 3]);
+        assert_eq!(fs::read(&staging)?, b"incomplete");
+        fs::set_permissions(&staging, fs::Permissions::from_mode(0o600))?;
         assert_eq!(callers(root)?, [true; 3]);
         assert!(!root.join(FORMAT_TEMP_FILE).exists());
         assert_eq!(fs::read(root.join(REALM_FILE))?, realm);

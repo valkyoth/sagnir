@@ -25,15 +25,20 @@ pub(super) fn read_pair(store: &SecureStore) -> io::Result<Option<Pair>> {
     }
 }
 
-pub(super) fn create_pair(store: &SecureStore) -> io::Result<Pair> {
-    let realm = new_realm(getrandom::fill)?;
-    let config = RealmConfig::default();
+pub(super) fn new_pair() -> io::Result<Pair> {
+    Ok(Pair {
+        realm: new_realm(getrandom::fill)?,
+        config: RealmConfig::default(),
+    })
+}
+
+pub(super) fn publish_pair(store: &SecureStore, pair: Pair) -> io::Result<()> {
     let mut output = [0_u8; CONFIG_FILE_MAX];
-    let len = write_realm_toml(realm, &mut output[..REALM_FILE_MAX]).map_err(metadata_error)?;
+    let len =
+        write_realm_toml(pair.realm, &mut output[..REALM_FILE_MAX]).map_err(metadata_error)?;
     write_metadata_file(store, REALM_FILE, REALM_TEMP_FILE, &output[..len])?;
-    let len = write_config_toml(config, &mut output).map_err(metadata_error)?;
-    write_metadata_file(store, CONFIG_FILE, CONFIG_TEMP_FILE, &output[..len])?;
-    Ok(Pair { realm, config })
+    let len = write_config_toml(pair.config, &mut output).map_err(metadata_error)?;
+    write_metadata_file(store, CONFIG_FILE, CONFIG_TEMP_FILE, &output[..len])
 }
 
 fn read_realm(store: &SecureStore) -> io::Result<Option<RealmMetadata>> {

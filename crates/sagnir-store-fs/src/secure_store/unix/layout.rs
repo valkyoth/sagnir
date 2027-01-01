@@ -15,9 +15,10 @@ use super::{
     SecureStore, file_id, namespace_changed_error, open_directory, store_entry_name,
     unsafe_directory_error, validate_regular_file, verify_owner,
 };
+use crate::EmptyLayout;
 
 impl SecureStore {
-    pub(crate) fn remove_stale_files(&self) -> io::Result<()> {
+    fn check_staging_files(&self) -> io::Result<Vec<(&'static OsStr, File, usize)>> {
         const STAGING: [(&str, usize); 3] = [
             (FORMAT_TEMP_FILE, FORMAT_FILE_CONTENT.len()),
             (REALM_TEMP_FILE, REALM_FILE_MAX),
@@ -36,10 +37,7 @@ impl SecureStore {
                 stale.push((store_entry_name(path)?, file, limit));
             }
         }
-        for (name, file, limit) in stale {
-            self.unlink_stale(name, &file, limit)?;
-        }
-        Ok(())
+        Ok(stale)
     }
 
     fn unlink_stale(&self, name: &OsStr, file: &File, limit: usize) -> io::Result<()> {
@@ -56,15 +54,21 @@ impl SecureStore {
 
     // Keep every original inode live through publication, directory sync and
     // metadata readback, including on an idempotent retry.
-    pub(crate) fn with_required_directories(
+    pub(crate) fn with_prepared_layout(
         &self,
         publish: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
+        // A failed preflight must not leave new directories that would
+        // turn a fresh project into an ambiguous interrupted initialization.
+        let stale = self.check_staging_files()?;
         let mut children = Vec::with_capacity(REQUIRED_DIRS.len());
         for path in REQUIRED_DIRS {
             children.push((path, self.ensure_directory(path)?));
         }
         self.verify_layout(&children)?;
+        for (name, file, limit) in stale {
+            self.unlink_stale(name, &file, limit)?;
+        }
         publish()?;
         self.verify_layout(&children)
     }
@@ -95,20 +99,16 @@ impl SecureStore {
         self.verify_attached()
     }
 
-    // A v0.9 layout and an interrupted first init have no source-state data.
-    // Never mint a fresh identity over an existing payload or unknown format.
-    pub(crate) fn require_empty_layout(&self) -> io::Result<()> {
-        const MARKERS: [&str; 5] = [
-            FORMAT_FILE,
-            INIT_LOCK_FILE,
-            FORMAT_TEMP_FILE,
-            REALM_TEMP_FILE,
-            CONFIG_TEMP_FILE,
-        ];
+    // Count even empty required directories: these are evidence of an
+    // existing layout when all three final metadata files have disappeared.
+    pub(crate) fn check_empty_layout(&self, expected: EmptyLayout) -> io::Result<()> {
+        const MARKERS: [&str; 2] = [FORMAT_FILE, INIT_LOCK_FILE];
+        const STAGING: [&str; 3] = [FORMAT_TEMP_FILE, REALM_TEMP_FILE, CONFIG_TEMP_FILE];
         self.verify_attached()?;
         let entries = Dir::read_from(&self.dir)?;
+        let mut directories = 0;
         for (index, entry) in entries.enumerate() {
-            if index >= REQUIRED_DIRS.len() + MARKERS.len() + 2 {
+            if index >= REQUIRED_DIRS.len() + MARKERS.len() + STAGING.len() + 2 {
                 return Err(nonempty());
             }
             let entry = entry?;
@@ -116,15 +116,29 @@ impl SecureStore {
             if matches!(name.as_bytes(), b"." | b"..") || is_entry(name, &MARKERS)? {
                 continue;
             }
+            if expected == EmptyLayout::Fresh && is_entry(name, &STAGING)? {
+                continue;
+            }
             if !is_entry(name, &REQUIRED_DIRS)? {
                 return Err(nonempty());
             }
             let child = open_directory(&self.dir, name).map_err(|_| unsafe_directory_error())?;
+            directories += 1;
             for (index, item) in Dir::read_from(&child)?.enumerate() {
                 if index >= 2 || !matches!(item?.file_name().to_bytes(), b"." | b"..") {
                     return Err(nonempty());
                 }
             }
+        }
+        let count = match expected {
+            EmptyLayout::Fresh => 0,
+            EmptyLayout::Complete => REQUIRED_DIRS.len(),
+        };
+        if directories != count {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "incomplete or ambiguous Sagnir layout; restore from a trusted backup",
+            ));
         }
         self.verify_attached()
     }
@@ -181,6 +195,7 @@ mod tests {
             assert!(crate::initialize(root).is_err(), "{kind}");
             assert_eq!(fs::read(&first)?, b"stale");
             assert!(root.join(REALM_TEMP_FILE).is_file());
+            assert!(!root.join(REQUIRED_DIRS[0]).exists());
             assert!(!root.join(FORMAT_FILE).exists());
             assert_eq!(fs::read(&original)?, b"untouched");
             fs::remove_file(&last)?;

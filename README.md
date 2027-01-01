@@ -95,6 +95,10 @@ Sagnir is licensed under the European Union Public Licence 1.2.
 | Crypto envelope metadata | Scaffolded | Exact ML-DSA parameter and signature lengths, rejected legacy tags, `subtle`-backed equality, `sanitization`-backed owned signature clearing, and redacted debug output. |
 | Bundle metadata | Scaffolded | Bundle manifest counts are bounded before future parser allocation paths. |
 
+**Upgrading from v0.9.0:** ordinary `saga init` now refuses a layout with
+missing identity files. Read [empty store adoption and recovery](docs/local-store.md#empty-v09-stores)
+before proceeding. Adoption creates a new identity and cannot restore one.
+
 ### Planned Core Tracks
 
 | Track | Status | Target |

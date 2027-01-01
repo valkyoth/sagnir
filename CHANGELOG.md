@@ -4,6 +4,16 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Release the initialization lock explicitly, including on early errors.
+  A concurrently spawned process retaining a duplicate descriptor could
+  otherwise cause the next initialization to report a spurious busy lock.
+
+- Breaking initialization change: refuse automatic identity creation when
+  an existing layout has lost both realm and config. Require explicit
+  [empty v0.9 adoption](docs/local-store.md#empty-v09-stores) for a complete,
+  confirmed legacy layout. Request entropy before directory setup and
+  check all seven cases of metadata loss across the library, CLI and daemon.
+
 - Before retrying initialization, check every staging entry and retain
   handles through cleanup. Refuse unexpected links, special files, unsafe
   permissions, oversized files and detected substitutions.

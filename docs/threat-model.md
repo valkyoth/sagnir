@@ -245,9 +245,11 @@ exposure.
 - effective-user ownership checks, retained root/store identities, attachment
   checks, and temporary/committed file identity checks prevent detached or
   substituted Unix initialization from reporting success;
-- exclusive publication, lock attachment checks, and pair validation before and
-  after initialization. Empty format-only stores remain ambiguous until the
-  compatibility contract adds explicit initialization state;
+- exclusive publication, lock attachment checks and pair validation before and
+  after initialization. Refuse silent identity recreation on metadata loss.
+  Empty format-only stores require explicit adoption based on independent
+  knowledge of origin. The layout alone cannot prove it was never assigned an
+  identity. Keep the durable completion record in the compatibility contract;
 - retain the required store subdirectories and recheck identity, ownership
   and access bits after publication. Reject visible special files before
   opening metadata, then verify the opened handles. These are point-in-time
