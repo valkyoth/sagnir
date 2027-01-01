@@ -244,6 +244,10 @@ exposure.
 - exclusive publication, lock attachment checks, and pair validation before and
   after initialization. Empty format-only stores remain ambiguous until the
   compatibility contract adds explicit initialization state;
+- retain the required store subdirectories and recheck identity, ownership
+  and access bits after publication. Reject visible special files before
+  opening metadata, then verify the opened handles. These are point-in-time
+  checks, not isolation from a process with the same user privileges;
 - non-Unix stateful initialization fails closed until a native
   handle-relative backend has hosted security tests;
 - lexical worktree validation grants no I/O. Future resolvers must retain

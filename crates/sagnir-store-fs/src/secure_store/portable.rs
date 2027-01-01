@@ -7,7 +7,6 @@ pub(crate) struct SecureStore(PathBuf);
 impl SecureStore {
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
         crate::check_root_path(path)?;
-        crate::check_root_path(&path.canonicalize()?)?;
         Err(unsupported())
     }
 
@@ -23,7 +22,10 @@ impl SecureStore {
         Err(unsupported())
     }
 
-    pub(crate) fn ensure_directory(&self, _: &str) -> io::Result<()> {
+    pub(crate) fn with_required_directories(
+        &self,
+        _: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
         Err(unsupported())
     }
 
@@ -61,6 +63,15 @@ mod tests {
     use std::io;
 
     use sagnir_store::STORE_DIR;
+
+    #[test]
+    fn unsupported_backend_does_not_resolve_even_nonexistent_paths() {
+        let missing = std::env::temp_dir()
+            .join("sagnir-unsupported-missing")
+            .join("test");
+        assert!(matches!(super::SecureStore::open(&missing),
+            Err(error) if error.kind() == io::ErrorKind::Unsupported));
+    }
 
     #[test]
     fn stateful_initialization_fails_closed_without_writing() -> io::Result<()> {

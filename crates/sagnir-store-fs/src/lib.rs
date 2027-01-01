@@ -3,9 +3,7 @@ use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use sagnir_store::{
-    FORMAT_FILE, FORMAT_FILE_CONTENT, FORMAT_TEMP_FILE, INIT_DIRECTORIES, INIT_LOCK_FILE, STORE_DIR,
-};
+use sagnir_store::{FORMAT_FILE, FORMAT_FILE_CONTENT, FORMAT_TEMP_FILE, INIT_LOCK_FILE, STORE_DIR};
 
 const FORMAT_FILE_READ_MAX: usize = FORMAT_FILE_CONTENT.len() + 1;
 const INIT_LOCK_PREFIX: &str = "sagnir-init-lock-v1\npid=";
@@ -44,25 +42,24 @@ fn create_store_layout(store: &mut SecureStore) -> io::Result<StoreInitStatus> {
         (true, Some(_)) => {}
     }
 
-    for dir in INIT_DIRECTORIES {
-        if dir != STORE_DIR {
-            store.ensure_directory(dir)?;
+    store.with_required_directories(|| {
+        store.remove_file_if_exists(FORMAT_TEMP_FILE)?;
+        store.remove_file_if_exists(sagnir_store::REALM_TEMP_FILE)?;
+        store.remove_file_if_exists(sagnir_store::CONFIG_TEMP_FILE)?;
+
+        if !already_initialized {
+            write_format_file(store)?;
         }
-    }
-
-    store.remove_file_if_exists(FORMAT_TEMP_FILE)?;
-    store.remove_file_if_exists(sagnir_store::REALM_TEMP_FILE)?;
-    store.remove_file_if_exists(sagnir_store::CONFIG_TEMP_FILE)?;
-
-    if !already_initialized {
-        write_format_file(store)?;
-    }
-    let expected = match existing {
-        Some(pair) => pair,
-        None => metadata::create_pair(store)?,
-    };
-    store.finish_initialization()?;
-    verify_completed_layout(store, expected)?;
+        let expected = match existing {
+            Some(pair) => pair,
+            None => {
+                store.require_empty_layout()?;
+                metadata::create_pair(store)?
+            }
+        };
+        store.finish_initialization()?;
+        verify_completed_layout(store, expected)
+    })?;
     Ok(if already_initialized {
         StoreInitStatus::AlreadyInitialized
     } else {

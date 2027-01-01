@@ -10,6 +10,90 @@ mod temp_root;
 pub(crate) use temp_root::TempRoot;
 
 #[test]
+fn each_directory_must_survive_publication_and_sync() -> io::Result<()> {
+    for path in sagnir_store::REQUIRED_DIRS {
+        let root = TempRoot::new("held-child")?;
+        let store = super::SecureStore::open(root.path())?;
+        let child = root.path().join(path);
+        let saved = root.path().join("original");
+        let result = store.with_required_directories(|| {
+            store.finish_initialization()?;
+            fs::rename(&child, &saved)?;
+            fs::create_dir(&child)?;
+            fs::set_permissions(&child, fs::Permissions::from_mode(0o700))
+        });
+        assert!(saved.is_dir());
+        assert!(child.is_dir());
+        assert!(matches!(result, Err(e) if e.to_string().contains("namespace changed")));
+    }
+    Ok(())
+}
+
+#[test]
+fn symlink_back_to_the_original_child_is_not_a_valid_attachment() -> io::Result<()> {
+    let root = TempRoot::new("held-child-alias")?;
+    let store = super::SecureStore::open(root.path())?;
+    let child = root.path().join(".saga/objects");
+    let saved = root.path().join("original");
+    let result = store.with_required_directories(|| {
+        fs::rename(&child, &saved)?;
+        std::os::unix::fs::symlink(&saved, &child)
+    });
+    assert!(child.is_symlink());
+    assert!(result.is_err());
+    Ok(())
+}
+
+#[test]
+fn permission_changes_during_publication_block_success() -> io::Result<()> {
+    for path in [".saga", ".saga/keys", INIT_LOCK_FILE] {
+        let root = TempRoot::new("permissions-changed")?;
+        let mut store = super::SecureStore::open(root.path())?;
+        let _lock = super::InitLock::acquire(&mut store)?;
+        let entry = root.path().join(path);
+        let mode = if path == INIT_LOCK_FILE { 0o620 } else { 0o750 };
+        let result = store.with_required_directories(|| {
+            fs::set_permissions(&entry, fs::Permissions::from_mode(mode))
+        });
+        assert_eq!(fs::metadata(entry)?.permissions().mode() & 0o777, mode);
+        assert!(result.is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn empty_layout_rescan_observes_new_payload() -> io::Result<()> {
+    let root = TempRoot::new("rescan")?;
+    let store = super::SecureStore::open(root.path())?;
+    store.require_empty_layout()?;
+    store.with_required_directories(|| {
+        store.require_empty_layout()?;
+        fs::write(root.path().join(".saga/objects/data"), b"keep")?;
+        assert!(matches!(store.require_empty_layout(), Err(e)
+            if e.kind() == io::ErrorKind::InvalidData));
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn fifo_is_not_a_metadata_file_or_lock() -> io::Result<()> {
+    use rustix::fs::{CWD, Mode, mkfifoat};
+    use std::os::unix::fs::FileTypeExt;
+    for path in [FORMAT_FILE, CONFIG_FILE, REALM_FILE, INIT_LOCK_FILE] {
+        let root = TempRoot::new("fifo")?;
+        fs::create_dir(root.path().join(".saga"))?;
+        let entry = root.path().join(path);
+        mkfifoat(CWD, &entry, Mode::RUSR | Mode::WUSR)?;
+        let result = super::initialize(root.path());
+        assert!(matches!(result, Err(e) if e.kind() == io::ErrorKind::InvalidData));
+        assert!(fs::metadata(entry)?.file_type().is_fifo());
+        assert!(!root.path().join(".saga/objects").exists());
+    }
+    Ok(())
+}
+
+#[test]
 fn publication_does_not_replace_a_competing_entry() -> io::Result<()> {
     let root = TempRoot::new("occupied")?;
     let store = super::SecureStore::open(root.path())?;

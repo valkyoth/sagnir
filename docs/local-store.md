@@ -49,9 +49,9 @@ Initialization:
 - `saga init --dry-run` prints the planned layout and writes nothing;
 - on Unix, `saga init` creates `.saga/` and required subdirectories through
   the admitted handle-relative backend;
-- on non-Unix targets, stateful `saga init` fails with `Unsupported` before
-  creating `.saga/`; `saga init --dry-run` remains available while the native
-  Windows backend is completed;
+- on non-Unix targets, stateful `saga init` refuses unsupported roots before
+  resolving or writing to the supplied path; `saga init --dry-run` remains
+  available while the native Windows backend is completed;
 - `.saga/FORMAT` contains `sagnir-format = 1`;
 - `.saga/realm.toml` contains a cryptographically random, nonzero, 256-bit realm
   ID in canonical lowercase text form;
@@ -74,10 +74,15 @@ Initialization:
 - `.saga/FORMAT`, realm metadata, and config metadata are read with bounded
   fixed-size buffers that continue across short reads and reject trailing
   bytes beyond the admitted limit;
-- every existing store directory must be a real directory; symlinks and other
-  file types fail closed before Sagnir writes through them;
+- every existing store directory must be a real directory. Retain all
+  twelve required directory handles through publication and final sync,
+  checking the visible identities without following symlinks, effective-user
+  ownership and owner-only permissions before and after the operation.
+  Running out of file descriptors fails initialization;
 - format, realm, config, and init-lock paths must be singly linked regular
-  files owned by the effective user. Group or other write bits are refused;
+  files owned by the effective user. Group or other write bits are refused.
+  Check existing entries without following links before opening, then check
+  the opened file independently and compare identities;
 - Unix initialization canonicalizes the root, opens each root component with
   no-follow semantics, retains the opened `.saga/` directory handle, and
   resolves directory creation, file opens, cleanup, permission changes,

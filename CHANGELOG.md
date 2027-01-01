@@ -4,6 +4,11 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Retain required Unix store directory handles through completion and
+  recheck identity and permissions. Validate existing file types before
+  opening and recheck the handle. Unsupported backends no longer resolve
+  the supplied path.
+
 - Added a [roadmap by user outcome](ROADMAP.md) and checks for milestone
   order, references and release stops. Clarified when governance can sign,
   when switching can write files and how scoped local drafts, previews,

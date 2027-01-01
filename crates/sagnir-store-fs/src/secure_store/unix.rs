@@ -1,12 +1,12 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use rustix::fd::{AsFd, OwnedFd};
 use rustix::fs::{
-    AtFlags, CWD, Dev, Mode, OFlags, fchmod, fstat, fsync, mkdirat, openat, statat, unlinkat,
+    AtFlags, CWD, Dev, FileType, Mode, OFlags, Stat, fchmod, fstat, fsync, mkdirat, openat, statat,
+    unlinkat,
 };
 use rustix::process::geteuid;
 
@@ -78,7 +78,7 @@ impl SecureStore {
         self.verify_attached()
     }
 
-    pub(crate) fn ensure_directory(&self, store_path: &str) -> io::Result<()> {
+    pub(crate) fn ensure_directory(&self, store_path: &str) -> io::Result<OwnedFd> {
         self.verify_attached()?;
         let name = store_entry_name(store_path)?;
         match mkdirat(&self.dir, name, OWNER_DIR) {
@@ -89,7 +89,8 @@ impl SecureStore {
         let child = open_directory(&self.dir, name).map_err(|_| unsafe_directory_error())?;
         verify_owner(&child, geteuid().as_raw(), "Sagnir store directory")?;
         fchmod(&child, OWNER_DIR).map_err(io::Error::from)?;
-        self.verify_attached()
+        self.verify_attached()?;
+        Ok(child)
     }
 
     pub(crate) fn create_new_file(&self, store_path: &str) -> io::Result<fs::File> {
@@ -100,7 +101,7 @@ impl SecureStore {
         let fd = openat(&self.dir, name, flags, OWNER_FILE).map_err(io::Error::from)?;
         fchmod(&fd, OWNER_FILE).map_err(io::Error::from)?;
         let file = fs::File::from(fd);
-        validate_regular_file(&file)?;
+        validate_regular_file(&fstat(&file)?)?;
         self.verify_attached()?;
         Ok(file)
     }
@@ -112,19 +113,24 @@ impl SecureStore {
     ) -> io::Result<Option<fs::File>> {
         self.verify_attached()?;
         let name = store_entry_name(store_path)?;
+        // Avoid opening an already visible device, FIFO or socket even once.
+        // The precheck is not authority: verify the opened file independently.
+        let visible = match statat(&self.dir, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(stat) => validate_regular_file(&stat)?,
+            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
         let access = if writable {
             OFlags::RDWR
         } else {
             OFlags::RDONLY
         };
-        let flags = access | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        let fd = match openat(&self.dir, name, flags, Mode::empty()) {
-            Ok(fd) => fd,
-            Err(rustix::io::Errno::NOENT) => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
+        let flags = access | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let fd = openat(&self.dir, name, flags, Mode::empty())?;
         let file = fs::File::from(fd);
-        validate_regular_file(&file)?;
+        if validate_regular_file(&fstat(&file)?)? != visible {
+            return Err(namespace_changed_error());
+        }
         self.verify_attached()?;
         Ok(Some(file))
     }
@@ -193,8 +199,7 @@ impl SecureStore {
                 AtFlags::SYMLINK_NOFOLLOW,
             )
             .map_err(|_| namespace_changed_error())?;
-            if lock.st_dev != expected.device || lock.st_ino != expected.inode || lock.st_nlink != 1
-            {
+            if validate_regular_file(&lock)? != expected {
                 return Err(namespace_changed_error());
             }
         }
@@ -273,33 +278,35 @@ fn store_entry_name(path: &str) -> io::Result<&OsStr> {
     }
 }
 
-fn validate_regular_file(file: &fs::File) -> io::Result<()> {
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
+fn validate_regular_file(metadata: &Stat) -> io::Result<FileId> {
+    if FileType::from_raw_mode(metadata.st_mode) != FileType::RegularFile {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Sagnir store entry is not a regular file",
         ));
     }
-    if metadata.uid() != geteuid().as_raw() {
+    if metadata.st_uid != geteuid().as_raw() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "refusing to use a Sagnir store file owned by another user",
         ));
     }
-    if metadata.nlink() != 1 {
+    if metadata.st_nlink != 1 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "refusing to use a multiply linked Sagnir store file",
         ));
     }
-    if metadata.mode() & 0o022 != 0 {
+    if metadata.st_mode & 0o022 != 0 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "refusing to use a group- or world-writable Sagnir store file",
         ));
     }
-    Ok(())
+    Ok(FileId {
+        device: metadata.st_dev,
+        inode: metadata.st_ino,
+    })
 }
 
 fn unsafe_directory_error() -> io::Error {
