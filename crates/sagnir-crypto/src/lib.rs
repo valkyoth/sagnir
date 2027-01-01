@@ -5,24 +5,68 @@
 use sagnir_core::{SagnirError, constant_time_bytes_choice};
 use sanitization::{SecureSanitize, wipe};
 
-pub const ED25519_SIGNATURE_BYTES: usize = 64;
+// FIPS 204, Table 2. These public sizes constrain parsing, not authenticity.
 pub const ML_DSA_44_SIGNATURE_BYTES: usize = 2_420;
 pub const ML_DSA_65_SIGNATURE_BYTES: usize = 3_309;
 pub const ML_DSA_87_SIGNATURE_BYTES: usize = 4_627;
 pub const ML_DSA_SIGNATURE_BYTES_MIN: usize = ML_DSA_44_SIGNATURE_BYTES;
 pub const ML_DSA_SIGNATURE_BYTES_MAX: usize = ML_DSA_87_SIGNATURE_BYTES;
-pub const HYBRID_SIGNATURE_BYTES_MIN: usize = ED25519_SIGNATURE_BYTES + ML_DSA_SIGNATURE_BYTES_MIN;
-pub const HYBRID_SIGNATURE_BYTES_MAX: usize = ED25519_SIGNATURE_BYTES + ML_DSA_SIGNATURE_BYTES_MAX;
-pub const SIGNATURE_BYTES_MAX: usize = HYBRID_SIGNATURE_BYTES_MAX;
+pub const SIGNATURE_BYTES_MAX: usize = ML_DSA_SIGNATURE_BYTES_MAX;
 
+/// Parameter tags only. A suite must also specify its revision, encoding,
+/// mode and context. Live use separately requires provider and policy admission.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
+#[repr(u16)]
 pub enum SignatureAlgorithm {
-    Ed25519,
-    MlDsa,
-    HybridClassicalPq,
+    MlDsa44 = 4,
+    MlDsa65 = 5,
+    MlDsa87 = 6,
 }
 
+impl SignatureAlgorithm {
+    #[must_use]
+    pub const fn raw(self) -> u16 {
+        self as u16
+    }
+
+    #[must_use]
+    pub const fn signature_bytes(self) -> usize {
+        match self {
+            Self::MlDsa44 => ML_DSA_44_SIGNATURE_BYTES,
+            Self::MlDsa65 => ML_DSA_65_SIGNATURE_BYTES,
+            Self::MlDsa87 => ML_DSA_87_SIGNATURE_BYTES,
+        }
+    }
+}
+
+/// Tags 1 through 3 belonged to the pre-provider scaffold and must never
+/// acquire new meanings. Never infer a parameter set from a byte length.
+pub const fn parse_signature_algorithm(raw: u16) -> Result<SignatureAlgorithm, SagnirError> {
+    match raw {
+        4 => Ok(SignatureAlgorithm::MlDsa44),
+        5 => Ok(SignatureAlgorithm::MlDsa65),
+        6 => Ok(SignatureAlgorithm::MlDsa87),
+        _ => Err(SagnirError::UnknownAlgorithm),
+    }
+}
+
+#[must_use]
+pub const fn max_signature_bytes_for(algorithm: SignatureAlgorithm) -> usize {
+    algorithm.signature_bytes()
+}
+
+#[must_use]
+pub const fn min_signature_bytes_for(algorithm: SignatureAlgorithm) -> usize {
+    algorithm.signature_bytes()
+}
+
+#[must_use]
+pub const fn valid_signature_len_for(algorithm: SignatureAlgorithm, len: usize) -> bool {
+    len == algorithm.signature_bytes()
+}
+
+/// A length-checked, unverified byte string. Not evidence of signing authority.
 #[derive(Clone, Eq)]
 pub struct SignatureEnvelope<'a> {
     algorithm: SignatureAlgorithm,
@@ -58,14 +102,12 @@ impl<'a> SignatureEnvelope<'a> {
         self.bytes.is_empty()
     }
 
-    /// Timing-hardened signature byte equality for verification scaffolds.
-    /// Before live signature verification relies on this path, Sagnir must
-    /// admit a formally specified constant-time primitive.
+    /// Compare bytes using subtle. Algorithm tags and lengths are public.
     #[must_use]
     pub fn ct_eq(&self, other: &Self) -> bool {
         let algorithm_eq = constant_time_bytes_choice(
-            &signature_algorithm_raw(self.algorithm).to_le_bytes(),
-            &signature_algorithm_raw(other.algorithm).to_le_bytes(),
+            &self.algorithm.raw().to_le_bytes(),
+            &other.algorithm.raw().to_le_bytes(),
         );
         let bytes_eq = constant_time_bytes_choice(self.bytes, other.bytes);
 
@@ -85,174 +127,58 @@ impl core::fmt::Debug for SignatureEnvelope<'_> {
     }
 }
 
-#[must_use]
-pub const fn max_signature_bytes_for(algorithm: SignatureAlgorithm) -> usize {
-    match algorithm {
-        SignatureAlgorithm::Ed25519 => ED25519_SIGNATURE_BYTES,
-        SignatureAlgorithm::MlDsa => ML_DSA_SIGNATURE_BYTES_MAX,
-        SignatureAlgorithm::HybridClassicalPq => HYBRID_SIGNATURE_BYTES_MAX,
-    }
-}
-
-#[must_use]
-pub const fn min_signature_bytes_for(algorithm: SignatureAlgorithm) -> usize {
-    match algorithm {
-        SignatureAlgorithm::Ed25519 => ED25519_SIGNATURE_BYTES,
-        SignatureAlgorithm::MlDsa => ML_DSA_SIGNATURE_BYTES_MIN,
-        SignatureAlgorithm::HybridClassicalPq => HYBRID_SIGNATURE_BYTES_MIN,
-    }
-}
-
-#[must_use]
-pub const fn valid_signature_len_for(algorithm: SignatureAlgorithm, len: usize) -> bool {
-    match algorithm {
-        SignatureAlgorithm::Ed25519 => len == ED25519_SIGNATURE_BYTES,
-        SignatureAlgorithm::MlDsa => valid_ml_dsa_signature_len(len),
-        SignatureAlgorithm::HybridClassicalPq => valid_hybrid_signature_len(len),
-    }
-}
-
-pub const fn parse_signature_algorithm(raw: u16) -> Result<SignatureAlgorithm, SagnirError> {
-    match raw {
-        1 => Ok(SignatureAlgorithm::Ed25519),
-        2 => Ok(SignatureAlgorithm::MlDsa),
-        3 => Ok(SignatureAlgorithm::HybridClassicalPq),
-        _ => Err(SagnirError::InvalidValue),
-    }
-}
-
-const fn signature_algorithm_raw(algorithm: SignatureAlgorithm) -> u16 {
-    match algorithm {
-        SignatureAlgorithm::Ed25519 => 1,
-        SignatureAlgorithm::MlDsa => 2,
-        SignatureAlgorithm::HybridClassicalPq => 3,
-    }
-}
-
-const fn valid_ml_dsa_signature_len(len: usize) -> bool {
-    matches!(
-        len,
-        ML_DSA_44_SIGNATURE_BYTES | ML_DSA_65_SIGNATURE_BYTES | ML_DSA_87_SIGNATURE_BYTES
-    )
-}
-
-const fn valid_hybrid_signature_len(len: usize) -> bool {
-    len == HYBRID_SIGNATURE_BYTES_MIN
-        || len == ED25519_SIGNATURE_BYTES + ML_DSA_65_SIGNATURE_BYTES
-        || len == HYBRID_SIGNATURE_BYTES_MAX
-}
-
-/// Owned, fixed-size signature buffer. Cleared on drop via `sanitization`.
-///
-/// Stack cost: `SIGNATURE_BYTES_MAX` bytes, currently 4691 bytes for
-/// Ed25519 plus ML-DSA-87. Callers on constrained stacks must box this type or
-/// use a future allocation-backed signature container.
+/// Inline buffer with 4,627 payload bytes. Prefer a borrowed envelope on
+/// small stacks. Clearing this buffer cannot clear the caller's original.
 pub struct OwnedSignature {
-    algorithm: SignatureAlgorithm,
-    len: usize,
+    algorithm: Option<SignatureAlgorithm>,
     bytes: [u8; SIGNATURE_BYTES_MAX],
 }
 
 const _: () = assert!(
-    core::mem::size_of::<OwnedSignature>() <= 4_800,
+    core::mem::size_of::<OwnedSignature>() <= 4_640,
     "OwnedSignature stack budget changed; update security controls before release"
 );
 
-#[derive(Clone, Eq, PartialEq)]
-pub struct HybridSignatureEnvelope<'a> {
-    classical_bytes: &'a [u8],
-    pq_bytes: &'a [u8],
-}
-
-impl core::fmt::Debug for HybridSignatureEnvelope<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("HybridSignatureEnvelope")
-            .field(
-                "classical_bytes",
-                &format_args!("[{} bytes redacted]", self.classical_bytes.len()),
-            )
-            .field(
-                "pq_bytes",
-                &format_args!("[{} bytes redacted]", self.pq_bytes.len()),
-            )
-            .finish()
-    }
-}
-
-impl<'a> HybridSignatureEnvelope<'a> {
-    /// Parses hybrid signature bytes into classical and post-quantum slices.
-    ///
-    /// Security: this is a length-admission parser only. It does not verify
-    /// either signature component and must not be used as a security decision
-    /// boundary without a live verifier that binds both components to the same
-    /// message and domain.
-    pub fn parse(raw: &'a [u8]) -> Result<Self, SagnirError> {
-        if raw.len() < ED25519_SIGNATURE_BYTES {
-            return Err(SagnirError::InvalidValue);
-        }
-
-        let (classical_bytes, pq_bytes) = raw.split_at(ED25519_SIGNATURE_BYTES);
-        if !valid_ml_dsa_signature_len(pq_bytes.len()) {
-            return Err(SagnirError::InvalidValue);
-        }
-
-        Ok(Self {
-            classical_bytes,
-            pq_bytes,
-        })
-    }
-
-    #[must_use]
-    pub const fn classical_bytes(&self) -> &'a [u8] {
-        self.classical_bytes
-    }
-
-    #[must_use]
-    pub const fn pq_bytes(&self) -> &'a [u8] {
-        self.pq_bytes
-    }
-}
-
 impl OwnedSignature {
     pub fn new(algorithm: SignatureAlgorithm, bytes: &[u8]) -> Result<Self, SagnirError> {
-        if !valid_signature_len_for(algorithm, bytes.len()) {
-            return Err(SagnirError::InvalidValue);
-        }
-
+        SignatureEnvelope::new(algorithm, bytes)?;
         let mut owned = Self {
-            algorithm,
-            len: bytes.len(),
+            algorithm: Some(algorithm),
             bytes: [0; SIGNATURE_BYTES_MAX],
         };
         owned.bytes[..bytes.len()].copy_from_slice(bytes);
         Ok(owned)
     }
 
+    /// Cleared storage has no algorithm and cannot be reinterpreted.
     #[must_use]
-    pub const fn algorithm(&self) -> SignatureAlgorithm {
+    pub const fn algorithm(&self) -> Option<SignatureAlgorithm> {
         self.algorithm
     }
 
     #[must_use]
     pub const fn len(&self) -> usize {
-        self.len
+        match self.algorithm {
+            Some(algorithm) => algorithm.signature_bytes(),
+            None => 0,
+        }
     }
 
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.len == 0
+        self.algorithm.is_none()
     }
 
     pub fn as_envelope(&self) -> Result<SignatureEnvelope<'_>, SagnirError> {
-        SignatureEnvelope::new(self.algorithm, &self.bytes[..self.len])
+        let algorithm = self.algorithm.ok_or(SagnirError::InvalidValue)?;
+        SignatureEnvelope::new(algorithm, &self.bytes[..self.len()])
     }
 }
 
 impl SecureSanitize for OwnedSignature {
     fn secure_sanitize(&mut self) {
         wipe::array(&mut self.bytes);
-        self.algorithm = SignatureAlgorithm::Ed25519;
-        self.len = 0;
+        self.algorithm = None;
     }
 }
 
@@ -266,219 +192,10 @@ impl core::fmt::Debug for OwnedSignature {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("OwnedSignature")
             .field("algorithm", &self.algorithm)
-            .field("bytes", &format_args!("[{} bytes redacted]", self.len))
+            .field("bytes", &format_args!("[{} bytes redacted]", self.len()))
             .finish()
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    extern crate std;
-    use std::{format, string::String};
-
-    #[test]
-    fn signature_envelope_rejects_empty_bytes() {
-        assert_eq!(
-            SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &[]),
-            Err(SagnirError::InvalidValue)
-        );
-    }
-
-    #[test]
-    fn signature_envelope_enforces_algorithm_specific_bounds() {
-        let ed25519 = [0_u8; ED25519_SIGNATURE_BYTES];
-        let too_small_ed25519 = [0_u8; ED25519_SIGNATURE_BYTES - 1];
-        let too_large_ed25519 = [0_u8; ED25519_SIGNATURE_BYTES + 1];
-        let too_small_ml_dsa = [0_u8; ML_DSA_SIGNATURE_BYTES_MIN - 1];
-        let ml_dsa_44 = [0_u8; ML_DSA_SIGNATURE_BYTES_MIN];
-        let invalid_ml_dsa_gap = [0_u8; ML_DSA_SIGNATURE_BYTES_MIN + 1];
-        let ml_dsa_65 = [0_u8; ML_DSA_65_SIGNATURE_BYTES];
-        let ml_dsa_87 = [0_u8; ML_DSA_SIGNATURE_BYTES_MAX];
-        let too_small_hybrid = [0_u8; HYBRID_SIGNATURE_BYTES_MIN - 1];
-        let hybrid_min = [0_u8; HYBRID_SIGNATURE_BYTES_MIN];
-        let invalid_hybrid_gap = [0_u8; HYBRID_SIGNATURE_BYTES_MIN + 1];
-        let hybrid_middle = [0_u8; ED25519_SIGNATURE_BYTES + ML_DSA_65_SIGNATURE_BYTES];
-        let hybrid = [0_u8; HYBRID_SIGNATURE_BYTES_MAX];
-
-        assert!(SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &ed25519).is_ok());
-        assert_eq!(
-            SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &too_small_ed25519),
-            Err(SagnirError::InvalidValue)
-        );
-        assert_eq!(
-            SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &too_large_ed25519),
-            Err(SagnirError::InvalidValue)
-        );
-        assert_eq!(
-            SignatureEnvelope::new(SignatureAlgorithm::MlDsa, &too_small_ml_dsa),
-            Err(SagnirError::InvalidValue)
-        );
-        assert!(SignatureEnvelope::new(SignatureAlgorithm::MlDsa, &ml_dsa_44).is_ok());
-        assert_eq!(
-            SignatureEnvelope::new(SignatureAlgorithm::MlDsa, &invalid_ml_dsa_gap),
-            Err(SagnirError::InvalidValue)
-        );
-        assert!(SignatureEnvelope::new(SignatureAlgorithm::MlDsa, &ml_dsa_65).is_ok());
-        assert!(SignatureEnvelope::new(SignatureAlgorithm::MlDsa, &ml_dsa_87).is_ok());
-        assert_eq!(
-            SignatureEnvelope::new(SignatureAlgorithm::HybridClassicalPq, &too_small_hybrid),
-            Err(SagnirError::InvalidValue)
-        );
-        assert!(SignatureEnvelope::new(SignatureAlgorithm::HybridClassicalPq, &hybrid_min).is_ok());
-        assert_eq!(
-            SignatureEnvelope::new(SignatureAlgorithm::HybridClassicalPq, &invalid_hybrid_gap),
-            Err(SagnirError::InvalidValue)
-        );
-        assert!(
-            SignatureEnvelope::new(SignatureAlgorithm::HybridClassicalPq, &hybrid_middle).is_ok()
-        );
-        assert!(SignatureEnvelope::new(SignatureAlgorithm::HybridClassicalPq, &hybrid).is_ok());
-    }
-
-    #[test]
-    fn signature_envelope_keeps_algorithm() {
-        let bytes = [0_u8; HYBRID_SIGNATURE_BYTES_MIN];
-        let envelope = SignatureEnvelope::new(SignatureAlgorithm::HybridClassicalPq, &bytes);
-        assert_eq!(
-            envelope.map(|value| value.algorithm()),
-            Ok(SignatureAlgorithm::HybridClassicalPq)
-        );
-    }
-
-    #[test]
-    fn signature_envelope_has_constant_time_equality_api() {
-        let bytes = [1_u8; ED25519_SIGNATURE_BYTES];
-        let mut changed = bytes;
-        changed[ED25519_SIGNATURE_BYTES - 1] = 2;
-        let ml_dsa = [1_u8; ML_DSA_SIGNATURE_BYTES_MIN];
-        let left = SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &bytes);
-        let right = SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &bytes);
-        let different_algorithm = SignatureEnvelope::new(SignatureAlgorithm::MlDsa, &ml_dsa);
-        let different_bytes = SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &changed);
-
-        assert!(
-            left.as_ref()
-                .is_ok_and(|value| right.as_ref().is_ok_and(|right| value.ct_eq(right)))
-        );
-        assert!(left.as_ref().is_ok_and(|value| {
-            different_algorithm
-                .as_ref()
-                .is_ok_and(|right| !value.ct_eq(right))
-        }));
-        assert!(left.as_ref().is_ok_and(|value| {
-            different_bytes
-                .as_ref()
-                .is_ok_and(|right| !value.ct_eq(right))
-        }));
-    }
-
-    #[test]
-    fn unknown_signature_algorithm_fails_closed() {
-        assert_eq!(
-            parse_signature_algorithm(999),
-            Err(SagnirError::InvalidValue)
-        );
-    }
-
-    #[test]
-    fn debug_redacts_signature_bytes() {
-        let bytes = [1_u8; ED25519_SIGNATURE_BYTES];
-        let envelope = SignatureEnvelope::new(SignatureAlgorithm::Ed25519, &bytes);
-        let debug = envelope.map(|value| format!("{value:?}"));
-        assert_eq!(
-            debug,
-            Ok(String::from(
-                "SignatureEnvelope { algorithm: Ed25519, bytes: [64 bytes redacted] }"
-            ))
-        );
-    }
-
-    #[test]
-    fn owned_signature_redacts_and_sanitizes() {
-        let bytes = [7_u8; ED25519_SIGNATURE_BYTES];
-        let mut owned = OwnedSignature::new(SignatureAlgorithm::Ed25519, &bytes);
-
-        assert!(owned.as_ref().is_ok_and(|value| {
-            value
-                .as_envelope()
-                .is_ok_and(|envelope| envelope.len() == ED25519_SIGNATURE_BYTES)
-        }));
-        assert_eq!(
-            owned.as_ref().map(|value| format!("{value:?}")),
-            Ok(String::from(
-                "OwnedSignature { algorithm: Ed25519, bytes: [64 bytes redacted] }"
-            ))
-        );
-
-        if let Ok(value) = owned.as_mut() {
-            value.secure_sanitize();
-        }
-
-        assert_eq!(
-            owned.map(|value| (value.algorithm(), value.len())),
-            Ok((SignatureAlgorithm::Ed25519, 0))
-        );
-    }
-
-    #[test]
-    fn owned_signature_sanitizes_algorithm_sentinel() {
-        let bytes = [7_u8; ML_DSA_SIGNATURE_BYTES_MIN];
-        let mut owned = OwnedSignature::new(SignatureAlgorithm::MlDsa, &bytes);
-
-        if let Ok(value) = owned.as_mut() {
-            value.secure_sanitize();
-        }
-
-        assert_eq!(
-            owned.map(|value| (value.algorithm(), value.len())),
-            Ok((SignatureAlgorithm::Ed25519, 0))
-        );
-    }
-
-    #[test]
-    fn sanitized_owned_signature_has_no_envelope() {
-        let bytes = [7_u8; ED25519_SIGNATURE_BYTES];
-        let mut owned = OwnedSignature::new(SignatureAlgorithm::Ed25519, &bytes);
-
-        if let Ok(value) = owned.as_mut() {
-            value.secure_sanitize();
-        }
-
-        assert!(owned.is_ok_and(|value| value.as_envelope().is_err()));
-    }
-
-    #[test]
-    fn hybrid_signature_envelope_splits_bound_components() {
-        let raw = [9_u8; HYBRID_SIGNATURE_BYTES_MIN];
-        let parsed = HybridSignatureEnvelope::parse(&raw);
-
-        assert_eq!(
-            parsed.map(|value| (value.classical_bytes().len(), value.pq_bytes().len())),
-            Ok((ED25519_SIGNATURE_BYTES, ML_DSA_SIGNATURE_BYTES_MIN))
-        );
-    }
-
-    #[test]
-    fn hybrid_signature_envelope_rejects_unbound_component_lengths() {
-        let raw = [9_u8; ED25519_SIGNATURE_BYTES + ML_DSA_SIGNATURE_BYTES_MIN + 1];
-
-        assert_eq!(
-            HybridSignatureEnvelope::parse(&raw),
-            Err(SagnirError::InvalidValue)
-        );
-    }
-
-    #[test]
-    fn hybrid_signature_envelope_debug_redacts_components() {
-        let raw = [9_u8; HYBRID_SIGNATURE_BYTES_MIN];
-        let debug = HybridSignatureEnvelope::parse(&raw).map(|value| format!("{value:?}"));
-
-        assert_eq!(
-            debug,
-            Ok(String::from(
-                "HybridSignatureEnvelope { classical_bytes: [64 bytes redacted], pq_bytes: [2420 bytes redacted] }"
-            ))
-        );
-    }
-}
+mod tests;

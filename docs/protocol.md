@@ -4,7 +4,16 @@ Status: planning document
 
 The Sagnir protocol moves proof-carrying bundles.
 
-Sync flow:
+For live sync, first establish a reviewed end-to-end session under the
+[post-quantum public-key policy](signature-policy.md). Authenticate peers
+against pinned trust, confirm fresh ephemeral keys and bind both offers,
+selected parameters, roles, realm, policy and session before disclosing
+heads. Require forward secrecy. Recheck trust and rebind resume tokens on
+reconnect. SSH, pipes and QUIC are carriers, not Sagnir identity. No early
+data, custom handshake or downgrade when a peer lacks an admitted suite.
+Offline bundles retain their own signed admission rules.
+
+Logical flow inside the authorized session:
 
 1. Client announces local heads, worlds, and fact roots.
 2. Remote answers with missing objects and facts.
@@ -30,7 +39,9 @@ Encrypted realms support three planned sync modes:
 - split-trust remote: remote sees approved proof summaries and redacted
   metadata while protected source remains encrypted.
 
-Encrypted bundles must be verified before decrypt or import.
+Authenticate the bounded outer manifest and ciphertext before decryption.
+Verify inner signatures, contents, current policy and redaction state before
+import. A blind store cannot assert that hidden contents passed these checks.
 
 ## Private Identity Reconciliation
 
@@ -255,8 +266,8 @@ with the original token and fails closed while any path is unresolved.
 recovery path. From `DestroyingKeys` onward, Sagnir cannot roll back the
 tombstone or recreate possibly destroyed key material.
 
-Destruction evidence is a canonical envelope authenticated by a provider
-signature, hardware attestation, or governed local key agent and binds the exact
+Destruction evidence is a canonical envelope authenticated by an admitted
+post-quantum provider, device or governed key-agent signature and binds the exact
 operation, provider/key epoch, key or slot, idempotency token, request
 transcript, result, assurance level, and checkpoint. TLS caching, unsigned API
 results, file absence, or logs are not transferable proof.

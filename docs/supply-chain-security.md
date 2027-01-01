@@ -11,6 +11,14 @@ for password hashing, AEAD encryption, key wrapping, hardware keys, OS keychain
 integration, or post-quantum algorithms must have explicit admission notes,
 license review, maintenance review, tests, and release-note coverage.
 
+Before any native public-key operation, enforce the
+[post-quantum policy](signature-policy.md) across the provider's feature and
+dependency graphs, including fallback backends. Check official revisions and
+errata, platform support, secret handling, independent vectors and resource
+limits. A dependency update is not suite admission. If no maintained provider
+meets these requirements and the dependency policy below, leave the feature
+disabled rather than adding a local primitive or weakening either policy.
+
 Rules:
 
 - use crates.io releases unless a documented exception is approved;

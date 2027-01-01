@@ -143,6 +143,38 @@ requires stronger verification than local settings can satisfy. Quarantine and
 `--no-worktree` fetch are allowed inspection states; they are not trusted
 materialization.
 
+## Post-Quantum Public-Key Boundary
+
+Every unreleased milestone, including optional and post-1.0 features, inherits
+the [signature policy](signature-policy.md) from its first public-key use.
+Only reviewed post-quantum signatures, key establishment and other public-key
+proof mechanisms can grant native trust. No classical-only or classical/PQ
+hybrid authority, negotiation or fallback. This includes genesis, invitations,
+recovery, approvals, witnesses, automation, providers, remote storage, sessions
+and releases. External credentials can supply context, never native authority.
+If no suitable provider or protocol is admitted, the operation stays disabled.
+
+| First boundary | What must be ready |
+| --- | --- |
+| v0.11.0 through v0.17.0 | Separate parser tags, suite semantics, trust state, resource limits and hash migration. |
+| v0.18.0 through v0.22.0 | Genesis, identities, suite registry, assurance and transcripts. Fixtures only. |
+| v0.23.0 through v0.25.0 | Pure ML-DSA-65 provider, capability-bound genesis and governance. |
+| v0.60.0 through v0.64.0 | Distinct principals, provider isolation and governed recovery with no weaker emergency route. |
+| v0.91.0 through v0.99.1 | Independently scoped symmetric keys, reviewed ML-KEM-768 provider and recipient protocol before any public-key slot is usable. |
+| v0.107.0 and v0.107.1 | Cross-provider migration, compromise and downgrade drills across the already admitted paths. |
+| v0.283.0 through v0.287.0 | Authenticated negotiation, session establishment, transfer and adapters with no carrier-derived authority. |
+| v0.304.0 through v1.0.0 | Independently anchored, offline-verifiable post-quantum distribution evidence. |
+
+These are planned interoperability targets, not claims about the released CLI.
+Encryption remains optional. Hashes, MACs, KDFs, passphrases and symmetric
+AEAD need their own security and lifetime analysis. No profile may disable
+integrity, silently downgrade algorithms, or claim blanket quantum security.
+Check the official [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final),
+[FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) and
+[SP 800-227](https://csrc.nist.gov/pubs/sp/800/227/final) publications and
+errata at each admission or update. Revised semantics require a new suite,
+explicit governance and preserved historical bytes.
+
 ## Trust Pipeline And Convergence Principles
 
 Names that imply verification must match the security property actually
@@ -744,6 +776,10 @@ Deliverables:
   in `docs/protocol.md`;
 - add a documentation consistency validator for normative trust statements;
 - declare which document is authoritative when future drafts conflict;
+- inventory native public-key uses, external trust dependencies and data
+  lifetimes. Classify dependencies as native authority, additional evidence
+  or untrusted carrier. Record which secrets a recorded transfer or backup
+  could expose later, including bootstrap and recovery paths;
 - durable `.saga/FORMAT` compatibility contract;
 - minimum reader and writer versions in durable format metadata;
 - distinguish an interrupted first creation, an explicit empty v0.9 upgrade,
@@ -817,6 +853,10 @@ will use.
 Deliverables:
 
 - normative scalar, header, object-body, identifier, and extension rules;
+- reserve pre-provider signature tags 1, 2 and 3 permanently. Tags 4, 5 and 6
+  denote ML-DSA-44, ML-DSA-65 and ML-DSA-87 parameters only. Unknown tags,
+  generic family labels and inference from length are forbidden. No parameter
+  tag alone is an interoperable production suite;
 - canonical ordering and duplicate-field rules;
 - cross-language known-answer test vectors;
 - malformed and non-canonical vector corpus;
@@ -1115,6 +1155,11 @@ Goal: compute object identity and references from canonical bytes.
 Deliverables:
 
 - reviewed hash-provider admission;
+- document SHA3-256 as the initial new-object target with exact domain tags
+  and independent vectors. Keep released SHA-256 identifiers readable under
+  their own tag. Review digest width, lifetime and collision requirements per
+  use. A stronger signing key cannot upgrade a weaker commitment. Wider
+  digests need a versioned format before use, not truncation to fit v1 IDs;
 - streaming domain-separated object hashing;
 - hash-versus-claimed-ID verification;
 - body-derived typed reference extraction;
@@ -1407,6 +1452,9 @@ Deliverables:
 - canonical realm-genesis object;
 - realm ID derived from or cryptographically bound to the genesis commitment;
 - initial administrative and trust keys;
+- initial post-quantum suite floor and separately provisioned recovery root.
+  Bind roles, epochs, algorithms and key purposes. Importing an existing local
+  realm ID is not a signed genesis. Only schema fixtures until v0.23.5;
 - initial policy, key-registry, and crypto roots;
 - actor and device enrollment authority;
 - membership, role, threshold administration, ownership transfer, and emergency
@@ -1438,6 +1486,8 @@ a human-facing name or transport endpoint.
 Deliverables:
 
 - pinned genesis fingerprint mode;
+- invitations and out-of-band fingerprints pin the genesis trust root and
+  required post-quantum suites, not a server name, URL or carrier certificate;
 - canonical signed invitation or capability schema carrying the exact
   realm/genesis commitment;
 - invitation issuer, intended audience or device, requested role and
@@ -1494,7 +1544,9 @@ Deliverables:
 - public key metadata storage;
 - actor-to-device authorization records;
 - enrollment and retirement statement schemas;
-- `saga actor init`;
+- `saga actor init` preview and identity fixtures only. Do not generate keys,
+  enroll a live device or imply a trusted identity before provider, bootstrap
+  and governance activation;
 - identity collision, substitution, unauthorized enrollment, and malformed
   registry tests.
 
@@ -1517,6 +1569,11 @@ Deliverables:
 - signature envelope parser;
 - syntactic algorithm and suite allow-list with bounded identifiers; exact
   interoperable suite semantics are admitted by v0.21.1 before use;
+- check the selected FIPS 204 public-key/signature sizes exactly:
+  1,312/2,420, 1,952/3,309 and 2,592/4,627 bytes for 44, 65 and 87.
+  Test cross-parameter substitution, trailing data, all retired tags and
+  integer overflow of aggregate lengths. Budget bytes, work, keys and
+  distinct signers before allocation. Reject rather than truncate;
 - signer key ID and key epoch;
 - per-signature and total signature-set byte bounds;
 - roles, principal identities, and threshold metadata bounds;
@@ -1543,10 +1600,17 @@ Deliverables:
 
 - canonical suite identity contains only interoperable cryptographic semantics:
   algorithm family, exact parameter set, standards/specification revision,
-  encoding, pure/prehash or operation mode, and hybrid component/combiner rules;
-- signature, KEM, KDF, AEAD, password-KDF, key-wrap, hash, and hybrid suites use
+  encoding, pure/prehash or operation mode, context and protocol binding;
+- signature, KEM, KDF, AEAD, password-KDF, key-wrap and hash suites use
   separate typed namespaces and cannot be substituted because numeric IDs or
   byte lengths overlap;
+- mandatory initial signing target: pure ML-DSA-65. ML-DSA-44 and ML-DSA-87
+  remain parse-only until separately admitted. HashML-DSA and pre-standard
+  encodings are not aliases. Reserve distinct ML-KEM-512, ML-KEM-768 and
+  ML-KEM-1024 parameters with only 768 targeted for first key establishment;
+- include reviewed errata decisions, revision cutoffs and independently
+  reproduced positive and malformed vectors. No provider, peer or local policy
+  can enable a weaker fallback or promote a reserved parameter;
 - provider assurance is a separate v0.21.2 evidence record binding
   implementation, source/build digest, backend, platform, CPU features,
   acceleration/fallback path, side-channel profile, and validation evidence;
@@ -1638,6 +1702,10 @@ Goal: bind authoritative signatures to complete realm and transition context.
 Deliverables:
 
 - versioned transcript format per statement and action type;
+- fixed nonempty FIPS 204 external context per purpose (at most 255 bytes).
+  Bind the full length-delimited statement using the pure signing interface,
+  never a raw storage digest, silent prehash or internal signing primitive.
+  Test empty, overlong and cross-purpose contexts and byte-exact replay;
 - realm, target, parent/frontier, base root, and result root immutable semantic
   commitments;
 - explicit prohibition on signing epoch-specific private lookup locators or
@@ -1669,8 +1737,17 @@ used by storage or worlds.
 Deliverables:
 
 - reviewed provider abstraction;
-- one mandatory production signature suite identified and admitted under the
-  v0.21.1 contract;
+- admit the v0.21.1 pure ML-DSA-65 suite through a maintained, reviewed
+  provider. No in-house implementation. Production signing uses fresh hedged
+  randomness and refuses deterministic fallback. Verification cannot infer
+  the signer's randomness quality from the signature;
+- before provider admission, compare independent FIPS 204 keygen, signature
+  and verification vectors, including rejected encodings and context
+  mismatches. Verify interoperability in both directions. Compare randomized
+  signatures by verification, not by requiring identical bytes;
+- gate peak stack, scratch space, key and signature sizes, verification work
+  and worst supported mobile/no_std configuration. A missing safe backend,
+  incompatible dependency graph or excessive resource demand blocks signing;
 - production OS-CSPRNG abstraction for key generation, salts, randomized
   signatures, nonces, and other cryptographic randomness;
 - fail-closed entropy errors with no timestamp, process ID, counter, hardware
@@ -2184,6 +2261,9 @@ Deliverables:
   identity, provider and suite, intended first actor/device/key roles, transcript
   schema, limits, bootstrap-log profile ID/public-header commitment, and all
   required v0.23.4 provider operation reservations;
+- bind the genesis signing and independent recovery trust commitments to
+  their exact post-quantum suites and intended roles. Verify the resulting
+  genesis signature before commit. This does not grant live enrollment;
 - v0.23.5 implements only the bounded plaintext bootstrap-log profile and records
   its metadata-leakage class; direct encrypted bootstrap profile IDs and fields
   are reserved but have no production path until v0.101.2 completes their key-
@@ -2424,7 +2504,10 @@ Deliverables:
   governance root, and initial key-lifecycle state as one genesis-bound
   operation;
 - no circular requirement for the initial governance root to authorize itself;
-- signed actor and device enrollment;
+- activate `saga actor init` enrollment only against the admitted governance
+  root. Verify the signed authorization, device proof of possession and
+  current post-quantum key epoch together. Earlier previews, self-signed
+  device metadata and an unverified invitation cannot enroll a principal;
 - signed membership and role transitions;
 - threshold administrative actions over independent principals;
 - signed ownership transfer and emergency recovery;
@@ -3815,8 +3898,9 @@ Deliverables:
 - principal and role identity committed independently from device keys;
 - threshold counting by admitted principal or role;
 - duplicate-principal and delegated-device collapse;
-- proof-of-possession where required by the selected aggregate or
-  multisignature design;
+- count separately verified post-quantum signatures over the same statement.
+  No improvised aggregation or threshold cryptography. Verify possession at
+  enrollment and bind delegation and principal identity to the trust epoch;
 - role conflict and self-review hooks;
 - rogue-key, duplicate-device, delegated-key, and threshold-inflation tests.
 
@@ -3934,6 +4018,10 @@ Deliverables:
 - implement the v0.23.1 provider-only handles for KEM secret keys/shared
   secrets, AEAD keys, DEKs, KEKs, KDF outputs, and recovery material without a
   caller-readable secret byte path;
+- handle types do not activate unadmitted suites. Hardware or keychain
+  support for storage or attestation is not permission to use a different
+  signing or recipient algorithm. Exercise unsupported hardware and require
+  an explicitly admitted equivalent provider or refuse the operation;
 - provider operations accept canonical operation capabilities and return public
   results or cross the explicit v0.23.1/v0.23.2 authenticated plaintext
   declassification boundary;
@@ -4002,6 +4090,11 @@ Deliverables:
 
 - ordinary and emergency key rotation transactions;
 - threshold recovery authorization;
+- independent post-quantum recovery authorization is established before loss.
+  Require the same suite floor during emergency operation, including on an
+  isolated replacement device. Never let a compromised sole signer authorize
+  its own replacement. Until a recipient protocol is admitted, recovery
+  materials use only admitted offline custody, never ad hoc network exchange;
 - mint and consume only v0.23.4 `RecoveryCapability` values from the admitted
   threshold ceremony; bootstrap, unlock, and authoritative capabilities cannot
   be converted into recovery authority;
@@ -5005,6 +5098,10 @@ Deliverables:
 
 - key-encryption-key, realm, compartment/world, private-locator, private-index
   commitment, and erasure-unit key hierarchy;
+- target independent 256-bit symmetric encryption and wrapping keys. Specify
+  the reviewed AEAD, KDF, nonce strategy, tag, per-key limits and purpose
+  separation before writing ciphertext. Key size does not establish
+  passphrase strength, authentication strength or a blanket security level;
 - explicit erasure-unit granularity: object, path group, compartment, epoch, or
   retention class;
 - an erasure unit owns one encryption instance and its DEK, not the immutable
@@ -6420,14 +6517,26 @@ Goal: define device access and recovery without one shared user secret.
 
 Deliverables:
 
-- per-device recipient keys;
-- recipient ID, kind, exact wrapping suite, and wrapped key metadata;
-- admitted HPKE-style labeled suite/context construction binds KEM, KDF, AEAD,
-  mode, opaque recipient selector, encapsulated key, wrapped DEK, realm,
-  compartment, crypto/key epoch, manifest root, slot ordinal, and purpose in
-  canonical associated data; bespoke unlabelled concatenation is prohibited;
-- post-quantum or hybrid recipient wrapping uses its own admitted specification
-  and cannot claim RFC 9180 compatibility merely by copying its field shape;
+- provider stop before slot integration: admit the exact FIPS 203 ML-KEM-768
+  suite using v0.21.1/v0.21.2 and v0.23.0/v0.23.1 entropy and handle rules.
+  Require a reviewed provider, official and independent interoperability
+  vectors and device-specific encapsulation keys separate from signing keys.
+  Check encapsulation key (1,184 bytes) and ciphertext (1,088 bytes) sizes
+  and required input validation. The 32-byte shared secret stays opaque;
+- admit a reviewed, specified key-establishment and wrapping protocol under
+  SP 800-227 before use. Pin KEM, KDF, AEAD, mode, encoding, labels and
+  key-confirmation semantics. No raw shared-secret encryption, bespoke
+  composition or inferred RFC 9180 compatibility;
+- bind the opaque recipient selector and key commitment, encapsulation,
+  realm, compartment, crypto/key epoch, fixed pre-wrap manifest commitment,
+  slot ordinal, role and purpose to the authenticated context. The wrapped
+  key and tag are outputs, not their own associated data. A separately
+  authorized signature commits the complete resulting slot set. KEM success
+  does not authenticate the sender or grant access;
+- verify authorized key provenance and current lifecycle before wrapping;
+  no automatic conversion to passphrase access, weaker suite or alternative
+  recipient on provider, entropy or authentication failure. Production
+  slot changes must wait for v0.99.1;
 - recipient slots are padded to declared buckets and shuffled canonically or
   randomly according to the privacy profile so raw slot count and stable order
   are not unintentionally public;
@@ -6478,12 +6587,18 @@ Deliverables:
   independent map/log version transition tests;
 - suite/context substitution, slot reorder/ordinal confusion, selector replay,
   cross-realm/compartment/epoch replay, stripping, padding, and recipient-count
-  leakage tests.
+  leakage tests;
+- invalid key, wrong parameter, truncated ciphertext, failed decapsulation,
+  implicit rejection followed by failed authentication, unavailable entropy
+  and malformed slot tests. Bound trials before expensive work, release no
+  unauthenticated key and expose no per-recipient success or failure oracle.
 
 Verification:
 
 - `cargo test -p sagnir-crypto`
-- backend contract tests with software fixtures.
+- backend contract tests with software fixtures;
+- ML-KEM-768 known-answer, cross-provider and complete wrap/unwrap vectors,
+  including independent context and final authorization checks.
 
 Exit criteria:
 
@@ -7534,87 +7649,79 @@ Exit criteria:
 - Rotation protects future membership privacy but cannot erase correlations
   already observed under the compromised epoch.
 
-### v0.107.0 - Hybrid Post-Quantum Readiness Scaffold
+### v0.107.0 - Post-Quantum Interoperability And Transition Rehearsal
 
-Goal: prepare recipient wrapping and signatures for reviewed hybrid algorithms.
+Goal: prove that an existing realm can change providers and retire suites
+without rewriting signed history, losing recoverable data or lowering trust.
 
 Deliverables:
 
-- hybrid key-wrap metadata;
-- post-quantum algorithm registry placeholders;
-- algorithm admission document;
-- crypto provider review checklist;
-- downgrade and component-stripping tests;
-- tests that unknown or unadmitted algorithms fail closed.
+- exercise two independent admitted implementations of the exact ML-DSA-65
+  and ML-KEM-768 suites. Sign or wrap with one, verify or unwrap with the
+  other in both directions. Compare canonical transcripts, not randomized
+  outputs. A provider change does not change suite identity;
+- exercise a governed suite migration with independently authorized old and
+  new epochs, a pinned cutoff frontier, recovery quorum where required,
+  transactional rewrapping of surviving keys and durable rollback protection.
+  Use isolated fixtures if a second suite is not admitted for production;
+- retain original signed commitments, historical suite definitions, public
+  verification keys, revocation state and evidence of the anchored frontier.
+  Distinguish historically valid, indeterminate and currently authorized;
+- a compromised authority cannot certify its own replacement. Require a
+  previously established independent recovery path or an explicit fresh
+  bootstrap. Never claim restored secrecy for previously exposed data;
+- rehearse restart and offline peer return with stale providers and keys.
+  Explain which signed state remains readable and how to recover without
+  providing old secrets, silently converting recipients or changing policy;
+- [SLH-DSA](https://csrc.nist.gov/pubs/fips/205/final) may be evaluated for
+  independent offline recovery or release signing only after separate suite,
+  provider, custody and size-budget admission. No implicit backup algorithm.
 
 Verification:
 
 - `cargo test -p sagnir-crypto`
-- `scripts/checks.sh`
+- cross-provider transcripts, mixed-epoch, interrupted rewrap, stale device,
+  lost root, partial recovery and historical verification fixtures.
 
 Exit criteria:
 
-- Sagnir is ready to admit hybrid classical plus post-quantum providers without
-  changing object formats.
+- An operator can distinguish provider replacement from suite migration and
+  trust recovery. No tested transition confers new authority on old bytes.
 
-### v0.107.1 - Post-Quantum And Hybrid Suite Provider Admission
+### v0.107.1 - Post-Quantum Downgrade And Resource Regression Gate
 
-Goal: admit actual post-quantum and hybrid suites/providers under the
-provider-independent v0.21.1 suite identity and transcript rules.
+Goal: check every admitted path against the same registry, from parsing
+through verification, recipient access, recovery, policy and explanation.
 
 Deliverables:
 
-- suite IDs inherit v0.21.1 and identify only algorithm family, exact parameter
-  set, standard/revision, encoding, prehash/pure mode where applicable, and
-  hybrid components/combiner;
-- provider assurance follows v0.21.2 and separately binds implementation/build/
-  backend/platform, issuer/trust root and assurance category, standards
-  validation, side-channel profile, hardware/software path, freshness,
-  revocation, and vectors; realm admission separately binds registry/policy/
-  crypto epoch, errata state, lifecycle, and downgrade rules;
-- ML-DSA identifiers distinguish ML-DSA-44, ML-DSA-65, and ML-DSA-87 and pin
-  the admitted FIPS 204 revision plus reviewed errata/pending-update policy;
-- ML-KEM identifiers distinguish ML-KEM-512, ML-KEM-768, and ML-KEM-1024 and
-  pin the admitted FIPS 203 revision plus reviewed errata/pending-update policy;
-- signature or ciphertext length is validated after suite selection and can
-  never select the suite or parameter set by itself;
-- hybrid signature/wrapping suite IDs enumerate both component suites, order,
-  combiner, transcript/context binding, downgrade rule, and required all-
-  components verification semantics;
-- hybrid canonical transcript binds suite ID, each component algorithm and
-  parameter set, component count/order/length, message/context digest, realm,
-  action, policy/crypto epoch, and result; merely splitting concatenated bytes
-  is not verification;
-- unknown revisions, unreviewed errata states, generic `PQ`/`MlDsa` ambiguity,
-  component stripping/reordering/substitution, length-selected algorithms,
-  mixed-epoch components, and classical-only downgrade fail closed;
-- algorithm registry can retire one parameter/revision suite or one provider
-  assurance/admission combination without making historical statements
-  unverifiable, changing suite identity, or silently admitting a sibling
-  parameter set;
-- NIST standards known-answer and malformed vectors plus provider differential
-  vectors for every admitted exact suite;
-- operational promotion remains disabled for placeholder-only suites until the
-  exact provider, vectors, lifecycle, and policy admission are complete.
+- validate the v0.21.1 exact suite independently of v0.21.2 provider
+  implementation, build, platform, assurance issuer, freshness, revocation
+  and realm admission. Pin the standard revision and reviewed errata state;
+- fail closed on retired tags, ambiguous families, inferred parameters,
+  unsupported revisions, unreviewed changes, mode/context substitutions,
+  provider rollback, mixed epochs, stripped requirements and weaker profiles;
+- repeat official known-answer, malformed-input and differential vectors for
+  each admitted suite after provider, dependency or platform changes;
+- bound aggregate bytes and work before provider dispatch across signatures,
+  credentials, key sets, recipient trials and recovery attempts. Measure
+  stack, peak memory, latency and wire/storage costs on desktop, mobile
+  and constrained targets. A limit failure is not an invalid signature;
+- reject new actions under a retired suite or revoked provider without
+  silently changing historical status. If no approved verifier remains,
+  report unavailable assurance, not success.
 
 Verification:
 
 - `cargo test -p sagnir-crypto`
-- exact-suite registry and transcript vector validator;
-- NIST known-answer/malformed vector suite;
-- hybrid component-binding differential tests.
+- registry, transcript, downgrade and provider-revocation matrices;
+- exact-limit and one-over-limit tests under serial and parallel operation.
 
 Exit criteria:
 
-- A parser, signature verifier, recipient wrapper, policy, and audit report all
-  agree on one exact v0.21.1 suite without inferring it from byte length or
-  embedding provider/admission state in its protocol identity.
-- Hybrid acceptance proves the admitted binding of every required component and
-  cannot degrade to one surviving component.
-- Standards errata and revisions are explicit admission state, not undocumented
-  dependency behavior.
-- Two conforming admitted providers remain interoperable for the same suite,
-  and provider migration does not alter historical transcript meaning.
+- The same inputs produce the same assurance classification across providers
+  and budgets that can complete verification. Unsupported configurations
+  stop with an actionable diagnostic, never a classical or hybrid fallback.
 
 ### v0.108.0 - Selective Disclosure Proofs
 
@@ -18817,11 +18924,21 @@ Exit criteria:
 
 ### v0.283.0 - Sync Negotiation
 
-Goal: exchange local and remote heads before transfer.
+Goal: authenticate peers before disclosing heads or negotiating transfer.
 
 Deliverables:
 
-- remote head request;
+- admit a reviewed, versioned end-to-end post-quantum session protocol
+  before any live exchange. Authenticate both endpoints against independently
+  pinned trust and the intended realm, require fresh ephemeral key
+  establishment with forward secrecy and key confirmation, and bind both
+  offers, roles, selected suites, policy floor and session to the transcript.
+  A static recipient slot is not a session. No custom handshake or early
+  application data; stay offline if the protocol cannot be admitted;
+- disclose heads, inventory, identities beyond the minimum handshake and
+  verification requirements only inside the authenticated, authorized
+  channel. Test first contact, wrong peer, downgrade, replay, secret
+  cleanup, duplicate offers and loss of all mutually admitted suites;
 - authenticated negotiation transcript binding realm and genesis commitment,
   endpoint identities, protocol version, critical capabilities, crypto suite,
   private-realm mode, and required verification level;
@@ -19459,6 +19576,9 @@ Deliverables:
 - `saga clone`;
 - `saga clone --no-worktree`;
 - transport-independent framed protocol;
+- require the admitted v0.283.0 session before a live transfer. Reauthenticate
+  reconnects, bind resumption to the fresh channel and check current trust
+  epochs. Old tickets cannot recover retired privileges or bypass admission;
 - chunk acknowledgement;
 - authenticated resume tokens scoped to the session, endpoint identities,
   realm/genesis, bundle, byte or chunk range, and negotiated transcript;
@@ -19668,7 +19788,11 @@ Deliverables:
 - removable-file/bundle adapter;
 - SSH or stdin/stdout adapter;
 - QUIC adapter;
-- transport authentication and endpoint identity binding;
+- treat SSH, pipes, QUIC and their certificates as carriers, never as
+  Sagnir trust. Require the same v0.283.0 end-to-end session for every live
+  stream, even on localhost. No fallback to transport-only protection;
+- offline bundles use their own signed admission, freshness and optional
+  confidentiality rules. Explicitly distinguish them from live sessions;
 - exact sync-negotiation transcript binding independent of transport;
 - transport-independent transcript tests;
 - replay, truncation, reordering, disconnect, and resume tests.
@@ -19691,6 +19815,8 @@ Deliverables:
 
 - bounded Git object and reference reader;
 - import mapping from commits and branches to Sagnir source states and worlds;
+- Git hashes and signatures are foreign provenance only. Import cannot
+  grant identity, approve a change, enroll a key or satisfy a Sagnir proof;
 - explicit provenance and information-loss report;
 - export of representable source history;
 - refusal or disclosure for Sagnir proofs, policies, worlds, encryption, and
@@ -19934,10 +20060,11 @@ Deliverables:
 - private evidence references in status and operation journals use encrypted
   local handles; locked output reports only coarse policy state such as
   verified, uncertain, or residual without provider or key-slot attribution;
-- admitted evidence authentication is a provider signature, hardware
-  attestation bound to an admitted trust root, or authenticated local key-agent
-  statement whose signing key and process boundary are governed and
-  checkpointed; a cached TLS response, unsigned API body, log line, exit code,
+- transferable evidence requires an admitted post-quantum provider signature,
+  device attestation under an admitted post-quantum trust root, or a governed
+  and checkpointed local key-agent statement signed under the same policy.
+  Re-signing an external assertion cannot elevate its assurance. A cached
+  TLS response, unsigned API body, log line, exit code,
   file absence, or operator assertion is not transferable destruction proof;
 - evidence assurance levels distinguish provider assertion, authenticated
   software-agent deletion, hardware-backed slot destruction, wrapping-epoch
@@ -20494,7 +20621,7 @@ Deliverables:
   anchor-lifecycle/scope-abandonment, non-circular intent/receipt/envelope and endpoint
   consume-versus-abandonment-fence plus leaf-plan/inventory/mixed-outcome corpus;
 - deterministic fact rule/query-plan, snapshot cursor, immutable-index offset,
-  exact cryptographic suite/hybrid transcript, opaque bundle outer/inner
+  exact post-quantum suite and purpose transcript, opaque bundle outer/inner
   manifest, and blind-claim corpus;
 - decompression and delta-chain bomb corpus;
 - fork-bomb and causal-fanout corpus;
@@ -20644,7 +20771,7 @@ Deliverables:
   progress-endpoint-inventory/progress-composite-outcome/debt target set;
 - fact rule stratifier, fixpoint/query-plan, pagination cursor, and immutable
   index offset target set;
-- exact cryptographic suite and hybrid transcript target set;
+- exact post-quantum suite, context and downgrade transcript target set;
 - proof and sync-message fuzz targets;
 - bounded decompression and delta-chain fuzz targets;
 - documentation for running fuzz targets.
@@ -22432,6 +22559,14 @@ Goal: make release outputs auditable.
 Deliverables:
 
 - SBOM generation;
+- sign a canonical, domain-separated release manifest with an admitted
+  post-quantum release key anchored independently of the download channel,
+  repository and build worker. Pin version, key epoch and previous manifest;
+  verify offline with rejection of rollback against known state. Show
+  unknown freshness on first contact without a recent trusted checkpoint;
+- Git tag signatures, carrier certificates, hosted checks and external
+  attestations are additional evidence, not native release authorization.
+  Integrate these checks into the existing gate, not extra approval rounds;
 - signed release checksums and detached release-artifact signatures;
 - signatures over every published OCI image manifest and multi-platform image
   index, not only tarballs or generic checksum files;
@@ -22936,8 +23071,8 @@ Deliverables:
   vectors, aggregate obligation-state proof, nested double-count refusal,
   incomplete-fixpoint refusal, schedule-independent bounded top-k explanations,
   admitted-time pagination, SCC, and mutable-storage refusal suites pass;
-- exact provider-independent cryptographic suite/parameter/revision IDs, hybrid
-  transcript binding, provider-assurance issuer/root/category/freshness trust,
+- exact provider-independent cryptographic suite/parameter/revision IDs,
+  post-quantum transcript binding, provider-assurance issuer/root/category/freshness trust,
   self-claim separation, realm-admission separation, provider interoperability,
   standards vectors, and errata admission state pass;
 - opaque bundle outer/inner visibility, blind claim taxonomy, cumulative bundle
@@ -23566,7 +23701,7 @@ Deliverables:
 - vault status and leak scanning;
 - recipient metadata and rekeying;
 - exact provider-independent cryptographic suite, parameter-set, standards-
-  revision, errata, and hybrid-component transcript identity, with provider
+  revision, errata, and post-quantum transcript identity, with provider
   assurance issuer/trust/category/freshness evidence and realm admission
   committed separately;
 - encrypted indexes, authenticated pages, private locators, immutable semantic
@@ -24250,6 +24385,8 @@ disclosure.
 Deliverables:
 
 - anonymous or pseudonymous reviewer credential model;
+- admit only post-quantum issuance, presentation and revocation proofs;
+  leave role hiding unavailable if these requirements cannot be met;
 - role and epoch binding;
 - uniqueness and duplicate-review prevention;
 - revocation evidence;
@@ -24273,7 +24410,9 @@ witnesses.
 
 Deliverables:
 
-- reviewed proof-system admission process;
+- reviewed proof-system admission process covering post-quantum soundness,
+  confidentiality, setup and all dependencies. Keep the feature disabled
+  if any required assumption is not admitted. No silent witness disclosure;
 - versioned circuit or statement registry;
 - policy root, epoch, realm, target, and scope binding;
 - proof size and verification-cost limits;

@@ -4,6 +4,15 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Breaking pre-1.0 crypto scaffold change: tags 1 (Ed25519), 2 (unspecified
+  ML-DSA) and 3 (hybrid) now return `UnknownAlgorithm`. Removed the hybrid
+  parser. Tags 4, 5 and 6 require exact ML-DSA-44, ML-DSA-65 and ML-DSA-87
+  signature sizes. `OwnedSignature::algorithm()` now returns an `Option` and
+  is `None` after clearing. No released store persists native signatures.
+- Made post-quantum public-key operations mandatory in the roadmap, with
+  pure ML-DSA-65 and ML-KEM-768 as first targets. This does not implement a
+  provider or change the optional nature of encrypted storage.
+
 - Bound live initialization to the working directory and visible lock. Refuse
   nested control roots, competing destinations, writable-by-others metadata,
   orphan files and new identities over populated stores. Check the metadata

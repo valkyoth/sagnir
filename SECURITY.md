@@ -10,12 +10,15 @@ Run these regularly and before releases:
 
 ```bash
 scripts/checks.sh
-scripts/security_tool_gate.sh
-scripts/validate-pentest-pass.sh v0.1.0
-cargo deny check
-cargo audit
-scripts/generate-sbom.sh
 ```
+
+This includes `scripts/security_tool_gate.sh` for both dependency graphs.
+Use the [release runbook](docs/release-runbook.md) for the applicable
+version and pentest report. Do not reuse a past version's pass.
+
+The [signature policy](docs/signature-policy.md) requires post-quantum
+public-key operations from first use. Current envelope checks verify neither
+signatures nor identity. Do not rely on the current CLI for confidentiality.
 
 GitHub Actions run CI. GitHub CodeQL default setup must be enabled in the
 repository security settings, and Sagnir intentionally does not maintain a
@@ -37,10 +40,11 @@ listed in the tool that reports it, with a removal condition.
 
 The `fuzz/` package is a standalone workspace so `cargo-fuzz` and nightly
 tooling stay outside the stable root workspace. Its dependency tree must be
-reviewed during pentest handoff and checked manually with:
+reviewed during pentest handoff. To repeat its dependency checks separately:
 
 ```bash
 cargo deny --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check
+cargo audit --deny warnings --file fuzz/Cargo.lock
 ```
 
 ## Release Supply-Chain Evidence
@@ -48,6 +52,10 @@ cargo deny --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check
 Stable releases must publish SBOM files generated from the tagged source tree.
 Release notes must include source archive checksums, binary checksums, container
 digests where applicable, and signed tag verification notes.
+`scripts/generate-sbom.sh` can produce local Cargo metadata when the SBOM
+tool is missing. This fallback is not an SBOM. At v0.304.0, require an
+independently anchored post-quantum release manifest; neither a signed Git
+tag nor a green hosted build substitutes for that evidence.
 
 ## Reporting
 

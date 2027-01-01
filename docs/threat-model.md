@@ -60,6 +60,11 @@ exposure.
 - context packs that leak unrelated source, facts, keys, or protected metadata;
 - AI summaries being mistaken for authoritative evidence;
 - oversized signature or fact payloads;
+- harvested ciphertext awaiting future decryption, forged historical claims
+  after key compromise, downgraded suites, stripped parameters, untrusted
+  providers or carrier credentials substituted for native authentication;
+- large valid post-quantum credentials or recipient sets exhausting stack,
+  verification time or transfer budgets on constrained devices;
 - unauthorized promotion;
 - poisoned automation output;
 - bundle replay;
@@ -242,6 +247,10 @@ exposure.
   boundary checks are enforced before source-state I/O;
 - bounded signature envelopes;
 - crypto-agile metadata;
+- exact parameter and size checks now; before live operation enforce the
+  [post-quantum public-key policy](signature-policy.md), purpose-separated
+  transcripts, independent recovery trust, explicit provider admission,
+  bounded aggregate work and honest historical assurance;
 - encrypted realm storage;
 - random-blinded immutable semantic commitments kept inside the encrypted
   ledger;
@@ -333,7 +342,7 @@ exposure.
   no proof/availability role, stale-body refusal, and explicit reintroduction;
 - pre-implementation admission stops for private-index, compartment-translation,
   and irreversible erasure formats;
-- pre-sync v0.115.1 composed model gate covering multi-instance indexes,
+- pre-sync v0.284.1 composed model gate covering multi-instance indexes,
   Byzantine projection publishers, compartment roots, endpoint placement,
   authoritative expiry/revocation, target attestations, neutral objects, and
   redacted placeholders;

@@ -321,7 +321,7 @@ Required work:
 - key identifiers;
 - key epoch metadata;
 - crypto epoch metadata;
-- hybrid classical and post-quantum readiness metadata;
+- exact post-quantum parameters, standards revisions, modes and contexts;
 - offline verification;
 - `saga actor init`;
 - `saga sign`;
@@ -330,7 +330,8 @@ Required work:
 Crypto rule:
 
 - object formats must carry algorithm identifiers;
-- unknown algorithms are rejected unless local policy explicitly admits them;
+- unknown algorithms fail closed. Local policy can narrow, never expand,
+  the reviewed set of suites;
 - migration is a signed epoch transition, not in-place mutation.
 - every production provider/backend publishes a bounded side-channel profile
   naming covered constant-time operations, platform/compiler/hardware scope,
@@ -543,7 +544,7 @@ Redaction rule:
 - mixed-content packs use independently authenticated record deletion only when
   declared by the pack/provider capability; otherwise Sagnir verifies and
   receipts a privacy-padded replacement before deleting the old pack.
-- v0.122 defines the core operation and later integration contracts; repack,
+- v0.291.0 defines the core operation and later integration contracts; repack,
   remote receipts, repair, and archival implement those contracts in their own
   milestones.
 
@@ -600,14 +601,14 @@ Format-admission rule:
   lifecycle, and redacted-placeholder formats before implementation, including
   revocation staples, format-specific fuzzing, and early translation/proof
   performance thresholds;
-- v0.121.1 admits the irreversible erasure state machine, evidence formats, and
+- v0.290.1 admits the irreversible erasure state machine, evidence formats, and
   provider contracts before any destructive dispatch, including
   format-specific fuzzing and early evidence/recovery performance thresholds;
 - admission work uses disposable non-production prototypes with experimental
   bytes: they cannot write durable realm state, enter production feature graphs,
   emit authority, or create compatibility promises, and are replaced/deleted or
   explicitly promoted only after admission;
-- v0.115.1 composes every sealed-private distributed invariant, malicious
+- v0.284.1 composes every sealed-private distributed invariant, malicious
   manifest publisher, authority/revocation partition, endpoint placement,
   neutral object, and redacted-placeholder state before live sync transfer; its
   artifact records exact bounds, assumptions, property classes, reductions,
@@ -630,15 +631,16 @@ Privacy-profile rule:
   and status/history remain encrypted or coarsened so monitoring does not create
   a public activity oracle.
 
-Post-quantum readiness rule:
+Post-quantum public-key rule, across all phases:
 
-- Sagnir says post-quantum-ready, quantum-resistant, or hybrid classical plus
-  post-quantum; it does not claim a permanent quantum-proof key.
-- Hybrid recipient wrapping and post-quantum signature admission happen through
-  crypto epochs and reviewed algorithm registries.
-- ML-KEM, ML-DSA, and SLH-DSA are current standards to track, but Sagnir must
-  check official standards and implementation maturity before admitting a
-  provider.
+- Follow the [signature policy](signature-policy.md) from first use. Target
+  pure ML-DSA-65 for signatures and ML-KEM-768 for key establishment. No
+  classical or hybrid authority, optional downgrade or carrier-based trust.
+- An algorithm tag is not a provider. Require reviewed standards, errata,
+  implementation and interoperability evidence before live use. Recovery,
+  automation, release signing and authenticated sync inherit this rule.
+- Encryption remains optional. Review symmetric protection, hashing and
+  passphrase costs separately. Do not promise permanent quantum security.
 
 ## Phase 8: Encrypted Bundles And Sync Modes
 

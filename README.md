@@ -43,6 +43,12 @@ realm, inspect source state, seal changes, record evidence, verify proofs,
 promote worlds, protect encrypted realms, build proof-carrying bundles, and
 sync without requiring a hosted service or external database.
 
+Encryption will be optional. Native signatures and key establishment will be
+post-quantum only, targeting ML-DSA-65 and ML-KEM-768 first. Today Sagnir
+checks signature metadata only. It cannot yet sign, verify signatures,
+encrypt a realm or establish a secure session. See the
+[signature policy](docs/signature-policy.md).
+
 Sagnir is licensed under the European Union Public Licence 1.2.
 
 ## What Works Today
@@ -85,7 +91,7 @@ Sagnir is licensed under the European Union Public Licence 1.2.
 | Local store metadata | Scaffolded | WAL frame kind scaffolds and CRC-32C crash-corruption checks bound to frame kind, transaction ID, and payload. |
 | Worktree path rules | Scaffolded | Control-path exclusion, non-control dotfile rejection, path traversal rejection, control-character rejection, separator policy, and symlink-boundary proof types for future filesystem I/O. |
 | Policy metadata | Scaffolded | Policy results, validated obligation bitmasks, and named obligation checks. |
-| Crypto envelope metadata | Scaffolded | Algorithm admission, algorithm-specific signature bounds, hybrid signature binding policy, `subtle`-backed equality, `sanitization`-backed owned signature clearing, and redacted debug output. |
+| Crypto envelope metadata | Scaffolded | Exact ML-DSA parameter and signature lengths, rejected legacy tags, `subtle`-backed equality, `sanitization`-backed owned signature clearing, and redacted debug output. |
 | Bundle metadata | Scaffolded | Bundle manifest counts are bounded before future parser allocation paths. |
 
 ### Planned Core Tracks

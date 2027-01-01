@@ -25,9 +25,27 @@ materialization are different states.
 - Keep `.saga/` protected while locked.
 - Support recipient-based key wrapping.
 - Support crypto epochs and rekeying.
-- Prepare for hybrid classical plus post-quantum recipient wrapping.
+- Require admitted post-quantum key establishment for every public-key slot.
 - Support encrypted bundles for air-gapped and blind-remote workflows.
 - Be honest about plaintext leakage while unlocked.
+
+## Recipient Protection
+
+Encryption is optional. A local passphrase or generated-secret profile does
+not require a device recipient. Never switch profiles to retry a failed
+device operation. Use independent random 256-bit data keys, reviewed
+symmetric protection and a separate, costed passphrase KDF.
+
+The first device target is [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final)
+in a reviewed wrapping protocol following
+[SP 800-227](https://csrc.nist.gov/pubs/sp/800/227/final). A KEM establishes a
+shared secret; it is not sender authentication or data encryption. Bind the
+recipient, purpose, exact suite, realm, compartment, epochs, encapsulation,
+slot and pre-wrap manifest to the authenticated context. Authorize the final
+slot set separately with an admitted [signature](signature-policy.md). Never
+reuse signing keys for encapsulation. A static recipient key does not promise
+forward secrecy for recorded bundles. See v0.99.0 and v0.99.1 before enabling
+recipient updates. No provider or encrypted storage is implemented today.
 
 ## Encryption Levels
 
@@ -391,7 +409,7 @@ requires durable admitted evidence for every enumerated path.
 Admitted evidence uses a canonical envelope binding provider identity and key
 epoch, operation and key/slot/share identifiers, idempotency token, request
 transcript, result, assurance level, and checkpoint. It is authenticated by a
-provider signature, hardware attestation, or governed local key agent. Cached
+post-quantum signature from an admitted provider, device or key agent. Cached
 TLS responses, unsigned API results, logs, exit codes, and file absence are not
 transferable proof. Revocation, compromise, provider retirement, replay, and
 contradiction reevaluate assurance without rewriting historical evidence.
