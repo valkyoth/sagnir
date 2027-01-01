@@ -1,6 +1,7 @@
 """Offline regression checks for the maintenance and release gates."""
 
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -17,6 +18,25 @@ SCRIPTS = Path(__file__).resolve().parent
 
 
 class ToolingTests(unittest.TestCase):
+    @patch.dict(os.environ, {"CARGO_TERM_COLOR": "always"})
+    @patch.object(gate, "check_optional_tool")
+    @patch.object(gate, "check_crate")
+    @patch.object(subprocess, "check_output")
+    def test_colored_ci_cannot_hide_optional_tools(self, output, _registry, check):
+        def cargo(args, *, text):
+            if "--list" in args:
+                plain = args[-2:] == ["--color", "never"]
+                return "    fuzz\n    sbom\n" if plain else "    \x1b[96mfuzz\x1b[0m\n"
+            return f"cargo-{args[1]} 1.2.3\n"
+
+        pins = "".join(f"CARGO_{tool}_VERSION=1.2.3\nCARGO_{tool}_SHA256=digest\n"
+                       for tool in ("DENY", "AUDIT"))
+        output.side_effect = cargo
+        with patch.object(Path, "read_text", return_value=pins):
+            gate.check_tools()
+        self.assertEqual([call.args for call in check.call_args_list],
+                         [("cargo-fuzz",), ("cargo-sbom",)])
+
     @patch.object(subprocess, "check_output")
     def test_image_selection_and_registry_digest(self, inspect):
         digest = "sha256:" + "a" * 64

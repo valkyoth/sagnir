@@ -49,8 +49,8 @@ def check_tools():
         check_crate(name, version, digest)
         installed = subprocess.check_output(["cargo", name[6:], "--version"], text=True)
         require(installed.split()[1] == version, f"install {name} {version} before release")
-    # Cargo can find subcommands in CARGO_HOME/bin even outside PATH.
-    commands = subprocess.check_output(["cargo", "--list"], text=True).splitlines()
+    # Cargo finds plugins outside PATH; CI's forced colors wrap their names.
+    commands = subprocess.check_output(["cargo", "--list", "--color", "never"], text=True).splitlines()
     for name in ("cargo-fuzz", "cargo-sbom"):
         if any(line.split()[:1] == [name[6:]] for line in commands):
             check_optional_tool(name)

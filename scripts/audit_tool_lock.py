@@ -44,7 +44,7 @@ def main(audit, directory):
                    if "heapless" in p.get("dependencies", [])]
         if parents == ["faster-hex"]:
             features = subprocess.check_output([
-                "cargo", "tree", "--manifest-path", directory / "Cargo.toml",
+                "cargo", "tree", "--color", "never", "--manifest-path", directory / "Cargo.toml",
                 "--locked", "--offline", "--prefix", "none", "--depth", "0",
                 "--format", "{p} {f}", "--edges", "normal,build", "-i", "faster-hex@0.10.1",
             ], text=True).strip()
