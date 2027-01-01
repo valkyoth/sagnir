@@ -76,7 +76,7 @@ Sagnir is licensed under the European Union Public Licence 1.2.
 | Release notes validation | Active | Release notes must use the Sagnir release-note shape. |
 | Pentest report validation | Active | Permanent pentest reports must include status, commit, tester, date, scope, and notes. |
 | Container base pinning | Active | Rootless container build paths pin base images by digest. |
-| CI supply-chain hardening | Active | GitHub Actions checkout is SHA-pinned and CI security tools install from checksum-verified crate archives. |
+| CI supply-chain hardening | Active | GitHub Actions checkout is SHA-pinned. CI verifies security-tool archives and reviewed lockfiles, then audits both tool graphs. |
 | CodeQL | Repository setting | GitHub CodeQL default setup must be enabled in repository security settings. |
 
 ### Source-State Model

@@ -49,6 +49,7 @@ temp/
 
 # Container/local generated artifacts
 /dist/
+/sbom/
 *.tar
 *.tar.gz
 *.tgz

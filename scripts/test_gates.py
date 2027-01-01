@@ -1,18 +1,55 @@
 """Offline regression checks for the maintenance and release gates."""
 
+import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 
+import audit_tool_lock
 import check_tooling as gate
+import generate_sbom
 
 
 SCRIPTS = Path(__file__).resolve().parent
 
 
 class ToolingTests(unittest.TestCase):
+    @patch.object(gate, "crate")
+    @patch.object(subprocess, "check_output")
+    def test_optional_tools_must_be_current_when_installed(self, output, crate):
+        crate.return_value = {"crate": {"max_stable_version": "1.2.3"}}
+        output.return_value = "cargo-fuzz 1.2.3\n"
+        gate.check_optional_tool("cargo-fuzz")
+        for value in ("cargo-fuzz 1.2.2", "unknown 1.2.3", ""):
+            output.return_value = value
+            with self.assertRaises(ValueError):
+                gate.check_optional_tool("cargo-fuzz")
+
+    def test_external_tool_review_never_applies_to_a_different_build(self):
+        entry = {"package": {"name": "heapless", "version": "0.8.0"},
+                 "advisory": {"id": "RUSTSEC-2026-0574"}}
+        report = {"vulnerabilities": {"found": False, "count": 0, "list": []},
+                  "warnings": {"unsound": [entry]}}
+        digest = audit_tool_lock.AUDIT_LOCK
+        features = "faster-hex v0.10.1 alloc,std"
+        verify = audit_tool_lock.verify_report
+        self.assertEqual(verify(report, digest, features), ["RUSTSEC-2026-0574"])
+        for changed in [("0" * 64, features), (digest, ""), (digest, "faster-hex v0.10.1")]:
+            with self.assertRaises(ValueError):
+                verify(report, *changed)
+        for item, replacement in [
+            (entry["package"], {"name": "other"}),
+            (entry["package"], {"version": "0.9.4"}),
+            (entry["advisory"], {"id": "RUSTSEC-2026-0999"}),
+            (report["warnings"], {"yanked": [entry]}),
+            (report["vulnerabilities"], {"found": True}),
+        ]:
+            with patch.dict(item, replacement), self.assertRaises(ValueError):
+                verify(report, digest, features)
+
     def test_all_checkout_steps_are_checked(self):
         sha = "1" * 40
         step = f"""      - name: Checkout
@@ -72,6 +109,38 @@ class ToolingTests(unittest.TestCase):
                 patch.object(gate.tomllib, "loads", side_effect=tables), \
                 self.assertRaisesRegex(ValueError, "must pin example"):
             gate.check_metadata()
+
+
+class InventoryTests(unittest.TestCase):
+    def test_metadata_and_incomplete_inventories_are_not_sboms(self):
+        lock = {"package": [{"name": "test", "version": "1.0.0"}]}
+        package = {"name": "test", "versionInfo": "1.0.0"}
+        valid = {"spdxVersion": "SPDX-2.3", "SPDXID": "SPDXRef-DOCUMENT",
+                 "packages": [package]}
+        generate_sbom.verify_inventory(valid, lock)
+        for wrong in ([], [package, package], [dict(package, versionInfo="1.0.1")]):
+            with self.assertRaises(ValueError):
+                generate_sbom.verify_inventory(dict(valid, packages=wrong), lock)
+        with self.assertRaises(KeyError):
+            generate_sbom.verify_inventory({"packages": lock["package"]}, lock)
+
+    @patch.object(subprocess, "run")
+    @patch.object(subprocess, "check_output")
+    def test_failed_inventory_generation_preserves_previous_output(self, output, _run):
+        with tempfile.TemporaryDirectory() as root, chdir(root):
+            Path("Cargo.lock").write_text('[[package]]\nname="test"\nversion="1"\n')
+            Path("sbom").mkdir()
+            target = Path("sbom/sagnir.spdx.json")
+            target.write_bytes(b"previous")
+            output.side_effect = subprocess.CalledProcessError(101, "cargo sbom")
+            with self.assertRaises(subprocess.CalledProcessError):
+                generate_sbom.generate()
+            self.assertEqual(target.read_bytes(), b"previous")
+            output.side_effect = None
+            output.return_value = json.dumps({"packages": []})
+            with self.assertRaises(KeyError):
+                generate_sbom.generate()
+            self.assertEqual(target.read_bytes(), b"previous")
 
 
 class ScriptTests(unittest.TestCase):

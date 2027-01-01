@@ -18,7 +18,8 @@ def require(condition, message):
 
 def fetch(url):
     return subprocess.check_output([
-        "curl", "-q", "--proto", "=https", "-fsSL", "--max-time", "45",
+        "curl", "-q", "--proto", "=https", "--proto-redir", "=https", "-fsSL",
+        "--max-time", "45", "--max-filesize", "33554432",
         "--retry", "2", "-A", "sagnir-release-gate", url,
     ])
 
@@ -48,6 +49,18 @@ def check_tools():
         check_crate(name, version, digest)
         installed = subprocess.check_output(["cargo", name[6:], "--version"], text=True)
         require(installed.split()[1] == version, f"install {name} {version} before release")
+    # Cargo can find subcommands in CARGO_HOME/bin even outside PATH.
+    commands = subprocess.check_output(["cargo", "--list"], text=True).splitlines()
+    for name in ("cargo-fuzz", "cargo-sbom"):
+        if any(line.split()[:1] == [name[6:]] for line in commands):
+            check_optional_tool(name)
+
+
+def check_optional_tool(name):
+    latest = crate(name)["crate"]["max_stable_version"]
+    installed = subprocess.check_output(["cargo", name[6:], "--version"], text=True)
+    require(installed.split()[:2] == [name, latest],
+            f"installed {name} must match latest stable {latest}")
 
 
 def check_metadata():

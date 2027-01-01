@@ -71,6 +71,39 @@ Sagnir or admitting a larger capability stack.
 
 Highest-assurance deployments should build release tooling from a pinned,
 attested Rust distribution or compare installed `cargo deny` and `cargo audit`
-outputs against independently reproducible builds. The repository release gate
-verifies crate archive checksums and locked versions; toolchain provenance is an
-environment control.
+outputs against independently reproducible builds. The freshness gate checks
+installed versions, not the build provenance of an existing local executable.
+
+## CI Tool Builds
+
+The GitHub installer verifies upstream archives and the **resulting** tool
+lockfiles before invoking `cargo install --locked`. The two version-specific
+deltas in `scripts/tool-locks/` change only registry versions and checksums.
+They are not patches to Rust source or dependencies of Sagnir. The installer
+audits both external tool lockfiles after bootstrap. The audit cannot protect
+the initial build itself; review and hash the exact inputs before updating CI.
+
+- Both published tool locks pinned yanked Serde packages and an affected
+  [serde_json](https://rustsec.org/advisories/RUSTSEC-2026-0650) release. Use
+  Serde 1.0.230 and serde_json 1.0.158 for these builds.
+- For cargo-audit 0.23.0, the reviewed delta also updates pin-project-lite,
+  rustix, libc, [url](https://rustsec.org/advisories/RUSTSEC-2026-0592),
+  form_urlencoded, [quinn-proto](https://rustsec.org/advisories/RUSTSEC-2026-0523)
+  and [quinn-udp](https://rustsec.org/advisories/RUSTSEC-2026-0538). A finding in
+  a lockfile does not by itself establish reachability in the executable.
+- Only for this exact cargo-audit lock, `scripts/audit_tool_lock.py` reports
+  nine reviewed `heapless` 0.8.0 warnings (RUSTSEC-2026-0574 through
+  RUSTSEC-2026-0582). The [fixed line](https://rustsec.org/advisories/RUSTSEC-2026-0574)
+  is outside the 0.8 constraint. Only `faster-hex` 0.10.1 references that
+  dependency and its only import is compiled out with `alloc`. Verify the
+  actual normal/build features are exactly `alloc,std`. Any other warning,
+  vulnerability, changed graph or feature mismatch blocks the review. Remove
+  this exception when updating the tool or when the dependency is fixed or
+  gone. No exceptions apply to the Sagnir or fuzz lockfile.
+
+Regenerate a delta only from a freshly verified archive. Use targeted
+`cargo update -p <package>` on a disposable copy, review the lock-only
+diff, audit the result, and generate a unified diff with `diff -U0 -F '^name ='`
+and both labels set to `Cargo.lock`. Pin its resulting lock checksum in the
+installer. Test the installer with an empty `CARGO_INSTALL_ROOT` to avoid
+replacing local tools. Never run an unlocked update in CI.

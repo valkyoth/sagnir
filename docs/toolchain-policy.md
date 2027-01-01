@@ -12,14 +12,19 @@ The release gate runs `scripts/check_latest_crates.sh`. It checks the official
 stable Rust manifest, both container pins for consistency, direct dependency
 versions and checksums against crates.io, and compatible updates in both
 lockfiles using Cargo's locked resolver. It checks installed and CI-pinned
-security tools and verifies every checkout step against the latest release
-commit. Fetch or parsing errors stop the gate. Base image digests still need
+security tools, checks `cargo fuzz` and `cargo sbom` when installed, and
+verifies every checkout step against the latest release commit. Fetch or
+parsing errors stop the gate. Base image digests still need
 registry review under the [container image policy](container-image-policy.md).
 
 Use Python 3.11+ with system or virtual-environment PyYAML, ripgrep, curl,
 and the versions of `cargo deny` and `cargo audit` pinned by
 `scripts/install_security_tools.sh`. The tooling uses isolated Python, not
 packages from the user site. These are check-time dependencies only.
+The [CI installer](supply-chain-security.md#ci-tool-builds) also uses
+GNU patch, tar and sha256sum. Fuzz runs use nightly and `cargo fuzz`;
+generating the workspace SPDX inventory requires `cargo sbom`. Neither is
+necessary to build the core or the CLI.
 
 With `rustix` 1.1.7 and `errno` 0.3.15, Cargo can select two Windows binding
 versions for the Unix-only dependency graph. After a general update use

@@ -52,8 +52,10 @@ cargo audit --deny warnings --file fuzz/Cargo.lock
 Stable releases must publish SBOM files generated from the tagged source tree.
 Release notes must include source archive checksums, binary checksums, container
 digests where applicable, and signed tag verification notes.
-`scripts/generate-sbom.sh` can produce local Cargo metadata when the SBOM
-tool is missing. This fallback is not an SBOM. At v0.304.0, require an
+`scripts/generate-sbom.sh` requires `cargo sbom` and checks the SPDX 2.3
+workspace package inventory against `Cargo.lock`. It does not silently
+substitute Cargo metadata, validate every SPDX field or attest a binary.
+At v0.304.0, require an
 independently anchored post-quantum release manifest; neither a signed Git
 tag nor a green hosted build substitutes for that evidence.
 

@@ -4,6 +4,12 @@ All notable Sagnir changes are recorded here.
 
 ## Unreleased
 
+- Corrected yanked or RustSec-affected packages in the CI security tools'
+  published lockfiles. Verify both resulting digests and audit the builds.
+  See the [tool-only warning review](docs/supply-chain-security.md#ci-tool-builds).
+  Check optional fuzz and SBOM tool versions when present. Require a matching
+  workspace SPDX inventory instead of accepting a Cargo metadata fallback.
+
 - Retain required Unix store directory handles through completion and
   recheck identity and permissions. Validate existing file types before
   opening and recheck the handle. Unsupported backends no longer resolve

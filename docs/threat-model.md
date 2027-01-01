@@ -233,6 +233,10 @@ exposure.
 - immutable objects;
 - rebuildable indexes;
 - deterministic promotion preflight;
+- CI verifies both the tool archives and reviewed dependency locks before
+  building. Audit each tool graph after bootstrap and keep tool-only warning
+  reviews out of Sagnir and fuzz policy. Refuse missing or mismatched SPDX
+  inventories rather than substituting metadata or publishing partial output;
 - case-folded `.saga` control-path detection;
 - symlink resolution required before filesystem I/O accepts tracked candidates;
 - canonical restricted-root checks and handle-relative, no-follow Unix store
